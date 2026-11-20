@@ -15,13 +15,17 @@ import { RequestsService } from './requests.service';
 import { CreateRequestDto } from './dto/create-request.dto';
 import { UpdateRequestDto } from './dto/update-request.dto';
 import { QueryRequestsDto } from './dto/query-requests.dto';
+import { AssignTechnicianDto } from './dto/assign-technician.dto';
+import { ResolveRequestDto } from './dto/resolve-request.dto';
+import { ReopenRequestDto } from './dto/reopen-request.dto';
+import { RejectAssignmentDto } from './dto/reject-assignment.dto';
 import {
   PaginatedRequestsResponse,
   RequestDetailResponse,
 } from './dto/request-response.dto';
 import { JwtAuthGuard, RolesGuard, Roles, CurrentUser } from '../auth';
 import { UserRole } from '../shared/enums';
-import { SafeUser } from '../shared/models';
+import { SafeUser, StatusHistory } from '../shared/models';
 
 @Controller('requests')
 @UseGuards(JwtAuthGuard)
@@ -105,5 +109,123 @@ export class RequestsController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<RequestDetailResponse> {
     return this.requestsService.cancel(user, id);
+  }
+
+  /**
+   * Assign an OPEN request to an eligible technician. Only DISPATCHER.
+   */
+  @Post(':id/assign')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.DISPATCHER)
+  @HttpCode(HttpStatus.OK)
+  async assign(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AssignTechnicianDto,
+  ): Promise<RequestDetailResponse> {
+    return this.requestsService.assign(user, id, dto);
+  }
+
+  /**
+   * Accept an assignment. Only assigned TECHNICIAN.
+   */
+  @Post(':id/accept')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TECHNICIAN)
+  @HttpCode(HttpStatus.OK)
+  async accept(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<RequestDetailResponse> {
+    return this.requestsService.accept(user, id);
+  }
+
+  /**
+   * Reject an assignment. Reverts to OPEN. Only assigned TECHNICIAN.
+   */
+  @Post(':id/reject')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TECHNICIAN)
+  @HttpCode(HttpStatus.OK)
+  async reject(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RejectAssignmentDto,
+  ): Promise<RequestDetailResponse> {
+    return this.requestsService.reject(user, id, dto);
+  }
+
+  /**
+   * Start work on an assigned request. ASSIGNED -> IN_PROGRESS.
+   * Only assigned TECHNICIAN.
+   */
+  @Post(':id/start')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TECHNICIAN)
+  @HttpCode(HttpStatus.OK)
+  async start(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<RequestDetailResponse> {
+    return this.requestsService.start(user, id);
+  }
+
+  /**
+   * Complete work and resolve request. IN_PROGRESS -> RESOLVED.
+   * Only assigned TECHNICIAN.
+   */
+  @Post(':id/resolve')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TECHNICIAN)
+  @HttpCode(HttpStatus.OK)
+  async resolve(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ResolveRequestDto,
+  ): Promise<RequestDetailResponse> {
+    return this.requestsService.resolve(user, id, dto);
+  }
+
+  /**
+   * Confirm completion and close request. RESOLVED -> CLOSED.
+   * Only owning REQUESTER.
+   */
+  @Post(':id/close')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.REQUESTER)
+  @HttpCode(HttpStatus.OK)
+  async close(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<RequestDetailResponse> {
+    return this.requestsService.close(user, id);
+  }
+
+  /**
+   * Reopen a resolved request with reason. RESOLVED -> OPEN.
+   * Only owning REQUESTER.
+   */
+  @Post(':id/reopen')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.REQUESTER)
+  @HttpCode(HttpStatus.OK)
+  async reopen(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReopenRequestDto,
+  ): Promise<RequestDetailResponse> {
+    return this.requestsService.reopen(user, id, dto);
+  }
+
+  /**
+   * Retrieve chronological status history.
+   * Scoped to Dispatcher, owner Requester, and assigned Technician.
+   */
+  @Get(':id/history')
+  getHistory(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): StatusHistory[] {
+    return this.requestsService.getHistory(user, id);
   }
 }

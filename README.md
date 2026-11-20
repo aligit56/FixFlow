@@ -62,7 +62,7 @@ npm run build
 # Start production server
 npm run start:prod
 
-# Run all automated tests (46 tests)
+# Run all automated tests (113 tests)
 npm test
 
 # Run tests with code coverage
@@ -356,6 +356,133 @@ $request = Invoke-RestMethod -Uri "http://localhost:3000/api/requests" `
 
 ---
 
+## Dispatch Workflow & Technician Assignment (Phase 4)
+
+### Request Lifecycle & State Transitions
+
+```
+                    ┌─────────────┐
+                    │    OPEN     │◄────────────┐
+                    └──────┬──────┘             │
+                      ▲    │                    │ (Reopen with reason)
+      (Reject by Tech)│    │ (Assign by Disp)   │
+                      │    ▼                    │
+                    ┌─────────────┐             │
+                    │  ASSIGNED   │             │
+                    └──────┬──────┘             │
+                           │                    │
+                           │ (Start by Tech)    │
+                           ▼                    │
+                    ┌─────────────┐             │
+                    │ IN_PROGRESS │             │
+                    └──────┬──────┘             │
+                           │                    │
+                           │ (Resolve by Tech)  │
+                           ▼                    │
+                    ┌─────────────┐             │
+                    │  RESOLVED   ├─────────────┘
+                    └──────┬──────┘
+                           │
+                           │ (Close by Requester)
+                           ▼
+                    ┌─────────────┐
+                    │   CLOSED    │ (Terminal)
+                    └─────────────┘
+                           
+  From OPEN:
+    OPEN ──(Cancel by Requester)──► CANCELLED (Terminal)
+```
+
+### Dispatch Endpoints
+
+#### 1. Assign Technician
+- **Route:** `POST /api/requests/:id/assign`
+- **Role:** `DISPATCHER` only.
+- **Payload:** `{ "technicianId": 3 }`
+- **Rules:**
+  - Request must be in `OPEN` status (returns `409 Conflict` if already assigned or not open).
+  - Target user must exist and have role `TECHNICIAN` (`400 Bad Request` if user is requester/dispatcher).
+  - Technician must support the request's category (`400 Bad Request` if category not in `supportedCategories`).
+  - Technician must have fewer than 3 active jobs (`409 Conflict` if workload limit reached).
+  - Creates an `AssignmentRecord` and logs `OPEN -> ASSIGNED` in status history.
+
+#### 2. Accept Assignment
+- **Route:** `POST /api/requests/:id/accept`
+- **Role:** Assigned `TECHNICIAN` only (`403 Forbidden` for other technicians/users).
+- **Rules:**
+  - Request must be in `ASSIGNED` status.
+  - Appends an audit note in status history confirming acceptance.
+
+#### 3. Reject Assignment
+- **Route:** `POST /api/requests/:id/reject`
+- **Role:** Assigned `TECHNICIAN` only (`403 Forbidden` for other technicians/users).
+- **Payload (Optional):** `{ "reason": "Lacking specialized equipment for this task" }`
+- **Rules:**
+  - Request must be in `ASSIGNED` status.
+  - Reverts request status back to `OPEN`.
+  - Clears `assignedTechnicianId` to `null`.
+  - Releases technician workload capacity back to the pool.
+  - Logs `ASSIGNED -> OPEN` in status history with rejection reason.
+
+#### 4. Start Work
+- **Route:** `POST /api/requests/:id/start`
+- **Role:** Assigned `TECHNICIAN` only (`403 Forbidden` for other technicians/users).
+- **Rules:**
+  - Request must be in `ASSIGNED` status (`409 Conflict` if in another status).
+  - Transitions request to `IN_PROGRESS`.
+  - Logs `ASSIGNED -> IN_PROGRESS` in status history.
+
+#### 5. Resolve Request
+- **Route:** `POST /api/requests/:id/resolve`
+- **Role:** Assigned `TECHNICIAN` only (`403 Forbidden` for other technicians/users).
+- **Payload:** `{ "resolutionNote": "Replaced faulty compressor capacitor and recharged refrigerant." }` (20–1000 characters).
+- **Rules:**
+  - Request must be in `IN_PROGRESS` status (`409 Conflict` if still assigned or open).
+  - Transitions request to `RESOLVED`.
+  - Preserves `resolvedByTechnicianId` for feedback attribution in later phases.
+  - Releases technician workload capacity immediately upon resolution.
+  - Logs `IN_PROGRESS -> RESOLVED` in status history with the technician's resolution note.
+
+#### 6. Close Request
+- **Route:** `POST /api/requests/:id/close`
+- **Role:** Owning `REQUESTER` only (`403 Forbidden` for other requesters/users).
+- **Rules:**
+  - Request must be in `RESOLVED` status (`409 Conflict` if still in progress or assigned).
+  - Transitions request to `CLOSED` (terminal state).
+  - Logs `RESOLVED -> CLOSED` in status history.
+
+#### 7. Reopen Request
+- **Route:** `POST /api/requests/:id/reopen`
+- **Role:** Owning `REQUESTER` only (`403 Forbidden` for other requesters/users).
+- **Payload:** `{ "reason": "AC started leaking again 2 hours after technician left." }` (10–500 characters).
+- **Rules:**
+  - Request must be in `RESOLVED` status (`409 Conflict` if closed or in other state).
+  - Verifies requester does not exceed active limit (≤ 5 active requests).
+  - Clears `assignedTechnicianId` to `null`.
+  - Reverts status back to `OPEN` for dispatcher re-triage.
+  - Logs `RESOLVED -> OPEN` in status history with reopening reason.
+
+#### 8. View Status History
+- **Route:** `GET /api/requests/:id/history`
+- **Role:** Authenticated `DISPATCHER`, owning `REQUESTER`, or assigned `TECHNICIAN`.
+- **Response:** Chronological array of `StatusHistory` objects.
+
+---
+
+### Business Rules & Concurrency Controls
+
+| Rule | Limit / Behavior | Enforced In |
+|------|------------------|-------------|
+| **Technician Capacity** | Maximum **3** active jobs (`ASSIGNED` or `IN_PROGRESS`) per technician. `RESOLVED`, `CLOSED`, and `CANCELLED` release capacity. | `POST /api/requests/:id/assign` |
+| **Requester Capacity** | Maximum **5** active requests per requester. | `POST /api/requests`, `POST /api/requests/:id/reopen` |
+| **Category Matching** | Technicians can only be assigned to requests matching one of their `supportedCategories`. | `POST /api/requests/:id/assign` |
+| **Resolution Note** | Requires **20 to 1000** characters describing the work performed. | `POST /api/requests/:id/resolve` |
+| **Reopen Reason** | Requires **10 to 500** characters explaining why the issue is not fixed. | `POST /api/requests/:id/reopen` |
+| **Feedback Attribution** | `resolvedByTechnicianId` is recorded on resolution and preserved across closing. | `POST /api/requests/:id/resolve` |
+| **Transaction Isolation** | Deep-clone snapshot isolation and `AsyncMutex` serialization prevents race conditions (concurrent assignments exceeding capacity or simultaneous status edits). | `InMemoryStore.runInTransaction` |
+
+---
+
 ## HTTP Status Codes & Error Behavior
 
 | HTTP Code | Condition |
@@ -409,15 +536,19 @@ FixFlow/
 │   │   ├── health.module.ts
 │   │   └── index.ts
 │   ├── reports/                   # Dashboard & reporting module (Phase 6)
-│   ├── requests/                  # Service Requests Module (Phase 3)
-│   │   ├── requests.controller.ts # POST/GET/PATCH/cancel /api/requests
-│   │   ├── requests.service.ts    # Request lifecycle, search, pagination, limits
+│   ├── requests/                  # Service Requests Module (Phase 3 & 4)
+│   │   ├── requests.controller.ts # CRUD & dispatch workflow endpoints
+│   │   ├── requests.service.ts    # Lifecycle state machine, dispatch, workload
 │   │   ├── requests.module.ts
 │   │   ├── dto/
 │   │   │   ├── create-request.dto.ts
 │   │   │   ├── update-request.dto.ts
 │   │   │   ├── query-requests.dto.ts
-│   │   │   └── request-response.dto.ts
+│   │   │   ├── request-response.dto.ts
+│   │   │   ├── assign-technician.dto.ts # Phase 4: technician ID validation
+│   │   │   ├── resolve-request.dto.ts   # Phase 4: resolution note (20-1000 chars)
+│   │   │   ├── reopen-request.dto.ts    # Phase 4: reopen reason (10-500 chars)
+│   │   │   └── reject-assignment.dto.ts # Phase 4: optional rejection reason
 │   │   └── index.ts
 │   ├── shared/                    # Domain models, enums, utilities
 │   │   ├── enums/                 # UserRole, RequestStatus, RequestPriority
@@ -439,7 +570,8 @@ FixFlow/
 ├── test/
 │   ├── app.spec.ts                # Phase 1 tests (22 tests)
 │   ├── auth.spec.ts               # Phase 2 tests (24 tests covering 16 scenarios)
-│   └── requests-and-categories.spec.ts # Phase 3 tests (32 tests covering 32 scenarios)
+│   ├── requests-and-categories.spec.ts # Phase 3 tests (32 tests covering 32 scenarios)
+│   └── dispatch-workflow.spec.ts  # Phase 4 tests (35 tests covering dispatch & lifecycle)
 ├── .env                           # Environment settings (git-ignored)
 ├── .env.example                   # Environment template
 ├── .gitignore                     # Git ignore rules
@@ -457,7 +589,7 @@ FixFlow/
 - [x] **Phase 1: Project Setup, Architecture & In-Memory Storage** (Completed)
 - [x] **Phase 2: Authentication & Role-Based Access Control** (Completed)
 - [x] **Phase 3: Service Catalog & Service Request CRUD** (Completed)
-- [ ] **Phase 4: Dispatch Workflow & Technician Assignment** (Upcoming)
+- [x] **Phase 4: Dispatch Workflow & Technician Assignment** (Completed)
 - [ ] **Phase 5: Repair Progress, Completion & Reopening** (Upcoming)
 - [ ] **Phase 6: Dashboards, Operational Metrics & Feedback** (Upcoming)
 - [ ] **Phase 7: Request Lifecycle Tracing & Logging** (Upcoming)

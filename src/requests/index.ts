@@ -5,3 +5,7 @@ export * from './dto/create-request.dto';
 export * from './dto/update-request.dto';
 export * from './dto/query-requests.dto';
 export * from './dto/request-response.dto';
+export * from './dto/assign-technician.dto';
+export * from './dto/resolve-request.dto';
+export * from './dto/reopen-request.dto';
+export * from './dto/reject-assignment.dto';
