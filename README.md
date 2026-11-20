@@ -62,7 +62,7 @@ npm run build
 # Start production server
 npm run start:prod
 
-# Run all automated tests (113 tests)
+# Run all automated tests (148 tests)
 npm test
 
 # Run tests with code coverage
@@ -483,6 +483,167 @@ $request = Invoke-RestMethod -Uri "http://localhost:3000/api/requests" `
 
 ---
 
+## Feedback, Ratings, Dashboards & Metrics (Phase 5)
+
+### 1. Feedback Submission
+- **Route:** `POST /api/requests/:id/feedback`
+- **Access:** Authenticated `REQUESTER` (must own the request).
+- **Status Gate:** Request status must be `CLOSED` (returns `409 Conflict` if in another status).
+- **Duplicate Protection:** Only one feedback allowed per request (`409 Conflict` on duplicate).
+- **Payload (`SubmitFeedbackDto`):**
+  ```json
+  {
+    "rating": 5,
+    "comment": "Prompt and clean repair work!"
+  }
+  ```
+  - `rating`: Integer from 1 to 5 (`@IsInt()`, `@Min(1)`, `@Max(5)`).
+  - `comment`: Optional string up to 500 characters (`@MaxLength(500)`).
+- **Technician Attribution:** Feedback is automatically attributed to `resolvedByTechnicianId` (the technician who completed the final repair). If a request was reassigned, previous technicians do not receive the rating.
+- **Response:** `201 Created` with created feedback record.
+
+### 2. Feedback Retrieval
+- **Route:** `GET /api/requests/:id/feedback`
+- **Access:**
+  - `REQUESTER`: can view feedback for their own requests (`403 Forbidden` for other requesters).
+  - `TECHNICIAN`: can view feedback for requests they were assigned to or resolved (`403 Forbidden` for unrelated technicians).
+  - `DISPATCHER`: can view feedback for any request.
+- **Response:** `200 OK` with feedback object, or `404 Not Found` if no feedback submitted yet.
+
+---
+
+### 3. Role-Based Dashboards & Operational Reports
+
+#### A. Requester Dashboard
+- **Route:** `GET /api/reports/requester` (also via `GET /api/dashboard`)
+- **Access:** `REQUESTER` only.
+- **Scoping:** Scoped strictly to the authenticated requester's own requests.
+- **Response Example:**
+  ```json
+  {
+    "total": 2,
+    "open": 1,
+    "assigned": 0,
+    "inProgress": 0,
+    "resolved": 0,
+    "closed": 1,
+    "cancelled": 0,
+    "active": 1,
+    "awaitingFeedback": 0,
+    "feedbackSubmitted": 1,
+    "byStatus": {
+      "OPEN": 1,
+      "ASSIGNED": 0,
+      "IN_PROGRESS": 0,
+      "RESOLVED": 0,
+      "CLOSED": 1,
+      "CANCELLED": 0
+    },
+    "byPriority": {
+      "LOW": 1,
+      "MEDIUM": 0,
+      "HIGH": 0
+    }
+  }
+  ```
+
+#### B. Technician Dashboard
+- **Route:** `GET /api/reports/technician` (also via `GET /api/dashboard`)
+- **Access:** `TECHNICIAN` only.
+- **Scoping:** Scoped strictly to the authenticated technician.
+- **Response Example:**
+  ```json
+  {
+    "technicianId": 3,
+    "fullName": "Technician Electrical & IT",
+    "supportedCategoryIds": [1, 3],
+    "assigned": 0,
+    "inProgress": 0,
+    "activeWorkload": 0,
+    "maxCapacity": 3,
+    "availableCapacity": 3,
+    "resolved": 0,
+    "closed": 1,
+    "totalCompleted": 1,
+    "feedbackCount": 1,
+    "averageRating": 5,
+    "byStatus": {
+      "ASSIGNED": 0,
+      "IN_PROGRESS": 0,
+      "RESOLVED": 0,
+      "CLOSED": 1
+    }
+  }
+  ```
+
+#### C. Dispatcher Operational Dashboard
+- **Route:** `GET /api/reports/dispatcher` (also via `GET /api/dashboard`)
+- **Access:** `DISPATCHER` only.
+- **Scoping:** System-wide metrics across all requests, categories, and technicians.
+- **Response Example:**
+  ```json
+  {
+    "totalRequests": 2,
+    "byStatus": {
+      "OPEN": 0,
+      "ASSIGNED": 0,
+      "IN_PROGRESS": 0,
+      "RESOLVED": 0,
+      "CLOSED": 2,
+      "CANCELLED": 0
+    },
+    "byPriority": {
+      "LOW": 0,
+      "MEDIUM": 1,
+      "HIGH": 1
+    },
+    "byCategory": [
+      { "categoryId": 1, "name": "Electrical", "total": 1, "active": 0 },
+      { "categoryId": 2, "name": "Plumbing", "total": 1, "active": 0 }
+    ],
+    "requestsAwaitingAssignment": 0,
+    "activeRequests": 0,
+    "completedRequests": 2,
+    "totalTechnicians": 3,
+    "technicians": [
+      {
+        "id": 3,
+        "fullName": "Technician Electrical & IT",
+        "email": "tech1@fixflow.com",
+        "supportedCategoryIds": [1, 3],
+        "activeWorkload": 0,
+        "maxCapacity": 3,
+        "availableCapacity": 3,
+        "resolvedCount": 0,
+        "closedCount": 1,
+        "totalCompleted": 1,
+        "feedbackCount": 1,
+        "averageRating": 5
+      }
+    ]
+  }
+  ```
+
+#### D. Universal Dashboard Endpoint
+- **Route:** `GET /api/dashboard`
+- **Access:** Any authenticated user.
+- **Behavior:** Automatically dispatches and serves the Requester, Technician, or Dispatcher dashboard based on `user.role`.
+
+---
+
+### 4. Technician Rating & Metric Formulas
+
+| Metric | Formula / Calculation | Notes |
+|--------|-----------------------|-------|
+| **Feedback Count** | `COUNT(Feedback WHERE technicianId = tech.id)` | Filtered by technician ID |
+| **Average Rating** | `ROUND(SUM(rating) / feedbackCount, 2)` | Rounded to 2 decimal places; returns `null` if feedback count is 0 |
+| **Active Workload** | `COUNT(Requests WHERE assignedTechnicianId = tech.id AND status IN ('ASSIGNED', 'IN_PROGRESS'))` | Max limit: 3 jobs |
+| **Available Capacity** | `MAX(0, 3 - activeWorkload)` | Unused job slots |
+| **Completed Work** | `COUNT(Requests WHERE resolvedByTechnicianId = tech.id AND status IN ('RESOLVED', 'CLOSED'))` | Preserved across closure |
+| **Final Attribution** | Feedback is linked to `resolvedByTechnicianId`, never to prior rejected assignees | Verified on reassignment |
+
+---
+
 ## HTTP Status Codes & Error Behavior
 
 | HTTP Code | Condition |
@@ -535,10 +696,16 @@ FixFlow/
 │   │   ├── health.controller.ts   # GET /api/health -> { "status": "ok" }
 │   │   ├── health.module.ts
 │   │   └── index.ts
-│   ├── reports/                   # Dashboard & reporting module (Phase 6)
-│   ├── requests/                  # Service Requests Module (Phase 3 & 4)
-│   │   ├── requests.controller.ts # CRUD & dispatch workflow endpoints
-│   │   ├── requests.service.ts    # Lifecycle state machine, dispatch, workload
+│   ├── reports/                   # Dashboard & reporting module (Phase 5)
+│   │   ├── reports.controller.ts  # /api/reports (requester, technician, dispatcher)
+│   │   ├── dashboard.controller.ts # GET /api/dashboard (role-dispatched)
+│   │   ├── reports.service.ts     # Aggregates real-time stats & technician metrics
+│   │   ├── reports.interface.ts   # Typed report data contracts
+│   │   ├── reports.module.ts
+│   │   └── index.ts
+│   ├── requests/                  # Service Requests Module (Phase 3, 4 & 5)
+│   │   ├── requests.controller.ts # CRUD, dispatch, & feedback endpoints
+│   │   ├── requests.service.ts    # Lifecycle state machine, dispatch, feedback
 │   │   ├── requests.module.ts
 │   │   ├── dto/
 │   │   │   ├── create-request.dto.ts
@@ -548,11 +715,12 @@ FixFlow/
 │   │   │   ├── assign-technician.dto.ts # Phase 4: technician ID validation
 │   │   │   ├── resolve-request.dto.ts   # Phase 4: resolution note (20-1000 chars)
 │   │   │   ├── reopen-request.dto.ts    # Phase 4: reopen reason (10-500 chars)
-│   │   │   └── reject-assignment.dto.ts # Phase 4: optional rejection reason
+│   │   │   ├── reject-assignment.dto.ts # Phase 4: optional rejection reason
+│   │   │   └── submit-feedback.dto.ts   # Phase 5: rating 1-5 & optional comment
 │   │   └── index.ts
 │   ├── shared/                    # Domain models, enums, utilities
 │   │   ├── enums/                 # UserRole, RequestStatus, RequestPriority
-│   │   ├── models/                # User, SafeUser, Category, ServiceRequest, etc.
+│   │   ├── models/                # User, SafeUser, Category, ServiceRequest, Feedback
 │   │   ├── utils/
 │   │   │   └── user.util.ts       # sanitizeUser() helper
 │   │   └── index.ts
@@ -571,7 +739,8 @@ FixFlow/
 │   ├── app.spec.ts                # Phase 1 tests (22 tests)
 │   ├── auth.spec.ts               # Phase 2 tests (24 tests covering 16 scenarios)
 │   ├── requests-and-categories.spec.ts # Phase 3 tests (32 tests covering 32 scenarios)
-│   └── dispatch-workflow.spec.ts  # Phase 4 tests (35 tests covering dispatch & lifecycle)
+│   ├── dispatch-workflow.spec.ts  # Phase 4 tests (35 tests covering dispatch & lifecycle)
+│   └── feedback-and-dashboards.spec.ts # Phase 5 tests (35 tests covering feedback & reports)
 ├── .env                           # Environment settings (git-ignored)
 ├── .env.example                   # Environment template
 ├── .gitignore                     # Git ignore rules
@@ -590,7 +759,7 @@ FixFlow/
 - [x] **Phase 2: Authentication & Role-Based Access Control** (Completed)
 - [x] **Phase 3: Service Catalog & Service Request CRUD** (Completed)
 - [x] **Phase 4: Dispatch Workflow & Technician Assignment** (Completed)
-- [ ] **Phase 5: Repair Progress, Completion & Reopening** (Upcoming)
-- [ ] **Phase 6: Dashboards, Operational Metrics & Feedback** (Upcoming)
-- [ ] **Phase 7: Request Lifecycle Tracing & Logging** (Upcoming)
+- [x] **Phase 5: Feedback, Ratings, Dashboards & Technician Metrics** (Completed)
+- [ ] **Phase 6: Request Lifecycle Tracing & Logging Middleware** (Upcoming)
+- [ ] **Phase 7: Response Transformation Interceptor & Lifecycle Evidence** (Upcoming)
 - [ ] **Phase 8: Postman Collection, Verification & Final Submission Package** (Upcoming)

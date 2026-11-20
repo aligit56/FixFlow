@@ -19,13 +19,14 @@ import { AssignTechnicianDto } from './dto/assign-technician.dto';
 import { ResolveRequestDto } from './dto/resolve-request.dto';
 import { ReopenRequestDto } from './dto/reopen-request.dto';
 import { RejectAssignmentDto } from './dto/reject-assignment.dto';
+import { SubmitFeedbackDto } from './dto/submit-feedback.dto';
 import {
   PaginatedRequestsResponse,
   RequestDetailResponse,
 } from './dto/request-response.dto';
 import { JwtAuthGuard, RolesGuard, Roles, CurrentUser } from '../auth';
 import { UserRole } from '../shared/enums';
-import { SafeUser, StatusHistory } from '../shared/models';
+import { Feedback, SafeUser, StatusHistory } from '../shared/models';
 
 @Controller('requests')
 @UseGuards(JwtAuthGuard)
@@ -227,5 +228,33 @@ export class RequestsController {
     @Param('id', ParseIntPipe) id: number,
   ): StatusHistory[] {
     return this.requestsService.getHistory(user, id);
+  }
+
+  /**
+   * Submit feedback for a CLOSED service request.
+   * Only the owning REQUESTER.
+   */
+  @Post(':id/feedback')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.REQUESTER)
+  @HttpCode(HttpStatus.CREATED)
+  async submitFeedback(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SubmitFeedbackDto,
+  ): Promise<Feedback> {
+    return this.requestsService.submitFeedback(user, id, dto);
+  }
+
+  /**
+   * Retrieve feedback for a service request.
+   * Scoped to Dispatcher, owner Requester, and assigned/resolving Technician.
+   */
+  @Get(':id/feedback')
+  getFeedback(
+    @CurrentUser() user: SafeUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Feedback {
+    return this.requestsService.getFeedback(user, id);
   }
 }

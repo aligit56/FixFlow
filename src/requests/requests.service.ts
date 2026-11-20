@@ -4,10 +4,11 @@ import {
   ConflictException,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { FIXFLOW_STORE, IFixFlowStore } from '../storage';
 import { RequestPriority, RequestStatus, UserRole } from '../shared/enums';
-import { Category, SafeUser, ServiceRequest } from '../shared/models';
+import { Category, Feedback, SafeUser, ServiceRequest } from '../shared/models';
 import { AuthorizationService } from '../auth';
 import { CreateRequestDto } from './dto/create-request.dto';
 import { UpdateRequestDto } from './dto/update-request.dto';
@@ -16,6 +17,7 @@ import { AssignTechnicianDto } from './dto/assign-technician.dto';
 import { ResolveRequestDto } from './dto/resolve-request.dto';
 import { ReopenRequestDto } from './dto/reopen-request.dto';
 import { RejectAssignmentDto } from './dto/reject-assignment.dto';
+import { SubmitFeedbackDto } from './dto/submit-feedback.dto';
 import {
   PaginatedRequestsResponse,
   RequestDetailResponse,
@@ -737,5 +739,105 @@ export class RequestsService {
     this.authzService.assertRequestAccess(user, request);
 
     return this.store.findStatusHistoryByRequestId(id);
+  }
+
+  /**
+   * Submits feedback for a CLOSED service request.
+   * Only the owning REQUESTER can submit feedback.
+   * Associated with the technician who successfully resolved the request.
+   */
+  async submitFeedback(
+    user: SafeUser,
+    id: number,
+    dto: SubmitFeedbackDto,
+  ): Promise<Feedback> {
+    return this.store.runInTransaction(async () => {
+      const request = this.store.findServiceRequestById(id);
+      if (!request) {
+        throw new NotFoundException(`Service request with ID ${id} not found`);
+      }
+
+      // 1. Only owning requester
+      if (user.role !== UserRole.REQUESTER || request.requesterId !== user.id) {
+        throw new ForbiddenException(
+          'Only the owning requester can submit feedback for this request',
+        );
+      }
+
+      // 2. Request must be in CLOSED status
+      if (request.status !== RequestStatus.CLOSED) {
+        throw new ConflictException(
+          `Feedback can only be submitted for CLOSED requests (current status: ${request.status})`,
+        );
+      }
+
+      // 3. Prevent duplicate feedback
+      const existing = this.store.findFeedbackByRequestId(id);
+      if (existing) {
+        throw new ConflictException(
+          `Feedback has already been submitted for request ${id}`,
+        );
+      }
+
+      // 4. Verify successful technician
+      const techId = request.resolvedByTechnicianId;
+      if (!techId) {
+        throw new BadRequestException(
+          'Request does not have a recorded resolving technician',
+        );
+      }
+
+      // 5. Store feedback atomically
+      const feedback = this.store.createFeedback({
+        requestId: id,
+        requesterId: user.id,
+        technicianId: techId,
+        rating: dto.rating,
+        comment: dto.comment ? dto.comment.trim() : null,
+        createdAt: new Date(),
+      });
+
+      return feedback;
+    });
+  }
+
+  /**
+   * Retrieves feedback for a service request.
+   * Enforces role-based visibility:
+   * - Dispatcher: can view any feedback.
+   * - Requester: can view feedback for their own requests only.
+   * - Technician: can view feedback for requests they were assigned to or resolved.
+   */
+  getFeedback(user: SafeUser, id: number): Feedback {
+    const request = this.store.findServiceRequestById(id);
+    if (!request) {
+      throw new NotFoundException(`Service request with ID ${id} not found`);
+    }
+
+    if (user.role === UserRole.DISPATCHER) {
+      // Allowed
+    } else if (user.role === UserRole.REQUESTER) {
+      if (request.requesterId !== user.id) {
+        throw new ForbiddenException(
+          "You are not authorized to view feedback for another user's request",
+        );
+      }
+    } else if (user.role === UserRole.TECHNICIAN) {
+      if (
+        request.assignedTechnicianId !== user.id &&
+        request.resolvedByTechnicianId !== user.id
+      ) {
+        throw new ForbiddenException(
+          'You are not authorized to view feedback for this request',
+        );
+      }
+    }
+
+    const feedback = this.store.findFeedbackByRequestId(id);
+    if (!feedback) {
+      throw new NotFoundException(`Feedback for request ${id} not found`);
+    }
+
+    return feedback;
   }
 }
