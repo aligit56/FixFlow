@@ -68,6 +68,12 @@ npm test
 # Run tests with code coverage
 npm run test:cov
 
+# Run Newman automated Postman test suite (65 requests, 100 assertions)
+npm run test:postman
+
+# Or run the automated background runner (starts server, executes Newman, stops server)
+powershell -ExecutionPolicy Bypass -File scripts/run-postman-tests.ps1
+
 # Run standalone seed script
 npm run seed
 ```
@@ -699,6 +705,46 @@ Bound with:
 
 ---
 
+## Postman Collection & Automated Testing (Phase 7)
+
+FixFlow includes a complete, production-grade Postman Collection v2.1 and local environment file in the `postman/` directory:
+
+- **Collection:** `postman/FixFlow.postman_collection.json` (65 requests across 13 folders)
+- **Environment:** `postman/FixFlow.local.postman_environment.json` (`baseUrl: http://localhost:3000/api`)
+
+### Running the Postman Collection with Newman
+
+You can execute the entire Postman collection against the local API with automated assertions via **Newman**:
+
+```powershell
+# Option 1: Using the automated background runner script (starts server, runs Newman, stops server)
+powershell -ExecutionPolicy Bypass -File scripts/run-postman-tests.ps1
+
+# Option 2: Running directly via npm (when the FixFlow server is already running)
+npm run test:postman
+```
+
+**Newman Test Results:**
+- **65 requests** executed across 13 folders
+- **100 assertions** evaluated with **0 failures**
+- Total execution time: **~9.1 seconds**
+- Complete execution log in `docs/postman-test-report.md`.
+
+---
+
+## Documentation Library
+
+Detailed engineering documentation is available in the `docs/` directory:
+- [requirements-audit.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/requirements-audit.md) — 100-mark rubric audit mapping all 32 assessable requirements.
+- [api-inventory.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/api-inventory.md) — Complete endpoint catalog with DTOs, parameters, and status codes.
+- [security-audit.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/security-audit.md) — RBAC, ownership checks, password hashing, and dependency vulnerability report.
+- [test-summary.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/test-summary.md) — Comprehensive breakdown of all 163 automated Jest/Supertest tests.
+- [postman-test-report.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/postman-test-report.md) — Full Newman CLI execution output and test metrics.
+- [api-documentation.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/api-documentation.md) — Complete REST API reference manual.
+- [demo-guide.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/demo-guide.md) — Viva presentation script and likely viva questions & answers.
+
+---
+
 ## HTTP Status Codes & Error Behavior
 
 | HTTP Code | Condition |
@@ -796,11 +842,19 @@ FixFlow/
 │       ├── seed.service.ts        # Automated demonstration account seeder
 │       ├── users.module.ts
 │       └── index.ts
-├── docs/                          # Comprehensive assignment audit & documentation (Phase 6)
+├── docs/                          # Comprehensive assignment audit & documentation (Phase 6 & 7)
 │   ├── requirements-audit.md      # Line-by-line 100-mark rubric audit (32/32 PASS)
 │   ├── api-inventory.md           # Complete catalog of all endpoints, DTOs & status codes
 │   ├── security-audit.md          # RBAC, ownership, JWT, sanitization & npm audit report
-│   └── test-summary.md            # Execution breakdown of all 163 automated tests
+│   ├── test-summary.md            # Execution breakdown of all 163 automated tests
+│   ├── postman-test-report.md     # Newman CLI execution results (65/65 requests, 100/100 assertions)
+│   ├── api-documentation.md       # Comprehensive REST API reference manual
+│   └── demo-guide.md              # University project viva guide and likely questions & answers
+├── postman/                       # Postman Collection & Environment (Phase 7)
+│   ├── FixFlow.postman_collection.json # 65 requests across 13 organized folders
+│   └── FixFlow.local.postman_environment.json # Environment configuration (baseUrl: http://localhost:3000/api)
+├── scripts/                       # Automated runner scripts
+│   └── run-postman-tests.ps1      # Background server starter, Newman test runner & clean stopper
 ├── test/
 │   ├── app.spec.ts                # Phase 1 tests (22 tests)
 │   ├── auth.spec.ts               # Phase 2 tests (24 tests covering 16 scenarios)
@@ -828,5 +882,5 @@ FixFlow/
 - [x] **Phase 4: Dispatch Workflow & Technician Assignment** (Completed)
 - [x] **Phase 5: Feedback, Ratings, Dashboards & Technician Metrics** (Completed)
 - [x] **Phase 6: Complete Assignment Audit, Security Hardening & Integration Testing** (Completed)
-- [ ] **Phase 7: Request Lifecycle Evidence & Viva Demonstration Package** (Upcoming)
-- [ ] **Phase 8: Postman Collection, Verification & Final Submission Package** (Upcoming)
+- [x] **Phase 7: Postman Collection, Automated API Testing & Final Documentation** (Completed)
+- [ ] **Phase 8: Final Submission Verification, Package Assembly & Cleanup** (Upcoming)
