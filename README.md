@@ -224,6 +224,152 @@ Invoke-RestMethod -Uri "http://localhost:3000/api/auth/me" `
 
 ---
 
+## Category Management Endpoints
+
+| Method | Endpoint | Allowed Roles | Description | Status Codes |
+|--------|----------|---------------|-------------|--------------|
+| `GET` | `/api/categories` | Authenticated | List all active categories | `200` |
+| `POST` | `/api/categories` | `DISPATCHER` | Create new category (unique name) | `201`, `400`, `403`, `409` |
+| `PATCH` | `/api/categories/:id` | `DISPATCHER` | Update category name/description/active | `200`, `400`, `403`, `404`, `409` |
+| `DELETE` | `/api/categories/:id` | `DISPATCHER` | Soft-deactivate category (`isActive: false`) | `200`, `403`, `404` |
+
+### Create Category Example (PowerShell)
+```powershell
+$headers = @{ Authorization = "Bearer $dispatcherToken" }
+$body = @{
+    name = "Audio Visual"
+    description = "Projectors, microphones, smart podiums, and acoustics"
+} | ConvertTo-Json
+
+Invoke-RestMethod -Uri "http://localhost:3000/api/categories" `
+    -Method Post `
+    -Headers $headers `
+    -Body $body `
+    -ContentType "application/json"
+```
+
+---
+
+## Service Request Endpoints
+
+| Method | Endpoint | Allowed Roles | Description | Status Codes |
+|--------|----------|---------------|-------------|--------------|
+| `POST` | `/api/requests` | `REQUESTER` | Create request (max 5 active limit) | `201`, `400`, `401`, `403`, `409` |
+| `GET` | `/api/requests` | Authenticated | Filtered & paginated list (scoped by role) | `200`, `400`, `401` |
+| `GET` | `/api/requests/:id` | Authenticated | Request details + category + audit history | `200`, `401`, `403`, `404` |
+| `PATCH` | `/api/requests/:id` | Owning `REQUESTER` | Edit OPEN request fields | `200`, `400`, `401`, `403`, `404`, `409` |
+| `POST` | `/api/requests/:id/cancel` | Owning `REQUESTER` | Cancel OPEN request | `200`, `401`, `403`, `404`, `409` |
+
+### 1. Create Service Request (PowerShell)
+```powershell
+$headers = @{ Authorization = "Bearer $requesterToken" }
+$body = @{
+    title = "Projector Bulb Dead in Room 102"
+    description = "The ceiling projector bulb died during lecture and will not turn on"
+    categoryId = 3
+    building = "Academic Block A"
+    room = "102"
+    priority = "HIGH"
+} | ConvertTo-Json
+
+$request = Invoke-RestMethod -Uri "http://localhost:3000/api/requests" `
+    -Method Post `
+    -Headers $headers `
+    -Body $body `
+    -ContentType "application/json"
+```
+
+**Response (201 Created):**
+```json
+{
+  "id": 1,
+  "requesterId": 1,
+  "title": "Projector Bulb Dead in Room 102",
+  "description": "The ceiling projector bulb died during lecture and will not turn on",
+  "categoryId": 3,
+  "building": "Academic Block A",
+  "room": "102",
+  "priority": "HIGH",
+  "status": "OPEN",
+  "assignedTechnicianId": null,
+  "resolvedByTechnicianId": null,
+  "createdAt": "2026-11-20T18:55:00.000Z",
+  "updatedAt": "2026-11-20T18:55:00.000Z",
+  "category": {
+    "id": 3,
+    "name": "IT Support",
+    "description": "Campus networks, projectors, WiFi, and lab workstations",
+    "isActive": true
+  },
+  "history": [
+    {
+      "id": 1,
+      "requestId": 1,
+      "oldStatus": null,
+      "newStatus": "OPEN",
+      "actorId": 1,
+      "note": "Request created",
+      "createdAt": "2026-11-20T18:55:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
+### 2. Search, Filter, and Paginate Requests
+- **Route:** `GET /api/requests?search=projector&status=OPEN&priority=HIGH&page=1&limit=10`
+- **Visibility Scoping:**
+  - `REQUESTER`: sees only their own requests (`requesterId === user.id`).
+  - `TECHNICIAN`: sees only requests assigned to them (`assignedTechnicianId === user.id`).
+  - `DISPATCHER`: sees all requests system-wide.
+
+**Query Parameters:**
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `search` | `string` | N/A | Case-insensitive title keyword search |
+| `status` | `enum` | N/A | `OPEN`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`, `CANCELLED` |
+| `priority` | `enum` | N/A | `LOW`, `MEDIUM`, `HIGH` |
+| `categoryId` | `number` | N/A | Filter by positive category ID |
+| `building` | `string` | N/A | Exact building name match (case-insensitive) |
+| `page` | `number` | `1` | Page number (integer ≥ 1) |
+| `limit` | `number` | `10` | Records per page (integer 1–50) |
+
+---
+
+### 3. Edit Request
+- **Route:** `PATCH /api/requests/:id`
+- **Rules:**
+  - Permitted only while status is `OPEN`. Attempts to edit `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`, or `CANCELLED` requests return **409 Conflict**.
+  - Only the owning requester may edit. Attempts by other users return **403 Forbidden**.
+  - Prohibited fields (`status`, `requesterId`, `id`, `assignedTechnicianId`) are rejected with **400 Bad Request**.
+
+---
+
+### 4. Cancel Request
+- **Route:** `POST /api/requests/:id/cancel` (also supports `PATCH /api/requests/:id/cancel`)
+- **Rules:**
+  - Permitted only while status is `OPEN`.
+  - Only owning requester can cancel.
+  - Updates status to `CANCELLED`, updates `updatedAt`, and appends an audit history entry.
+  - Repeated cancellation returns **409 Conflict**.
+
+---
+
+## HTTP Status Codes & Error Behavior
+
+| HTTP Code | Condition |
+|-----------|-----------|
+| `200 OK` | Successful read, update, or action response |
+| `201 Created` | Successful creation of a new user, category, or service request |
+| `400 Bad Request` | DTO validation failure, missing required fields, non-whitelisted properties, invalid pagination |
+| `401 Unauthorized` | Missing, expired, or cryptographically invalid JWT token; invalid login credentials |
+| `403 Forbidden` | Insufficient role permissions or accessing another user's private records |
+| `404 Not Found` | Non-existent category or service request ID |
+| `409 Conflict` | Duplicate email/category name, exceeding active request limit (max 5), prohibited state transitions |
+
+---
+
 ## Project Structure
 
 ```
@@ -250,13 +396,29 @@ FixFlow/
 │   │   ├── strategies/
 │   │   │   └── jwt.strategy.ts    # Passport JWT strategy verifying sub & signature
 │   │   └── index.ts
-│   ├── categories/                # Category module (Phase 3)
+│   ├── categories/                # Category Module (Phase 3)
+│   │   ├── categories.controller.ts # GET/POST/PATCH/DELETE /api/categories
+│   │   ├── categories.service.ts  # Category CRUD with duplicate checks & soft-deactivation
+│   │   ├── categories.module.ts
+│   │   ├── dto/
+│   │   │   ├── create-category.dto.ts
+│   │   │   └── update-category.dto.ts
+│   │   └── index.ts
 │   ├── health/                    # Diagnostic health endpoint
 │   │   ├── health.controller.ts   # GET /api/health -> { "status": "ok" }
 │   │   ├── health.module.ts
 │   │   └── index.ts
 │   ├── reports/                   # Dashboard & reporting module (Phase 6)
-│   ├── requests/                  # Maintenance requests module (Phases 4-5)
+│   ├── requests/                  # Service Requests Module (Phase 3)
+│   │   ├── requests.controller.ts # POST/GET/PATCH/cancel /api/requests
+│   │   ├── requests.service.ts    # Request lifecycle, search, pagination, limits
+│   │   ├── requests.module.ts
+│   │   ├── dto/
+│   │   │   ├── create-request.dto.ts
+│   │   │   ├── update-request.dto.ts
+│   │   │   ├── query-requests.dto.ts
+│   │   │   └── request-response.dto.ts
+│   │   └── index.ts
 │   ├── shared/                    # Domain models, enums, utilities
 │   │   ├── enums/                 # UserRole, RequestStatus, RequestPriority
 │   │   ├── models/                # User, SafeUser, Category, ServiceRequest, etc.
@@ -276,7 +438,8 @@ FixFlow/
 │       └── index.ts
 ├── test/
 │   ├── app.spec.ts                # Phase 1 tests (22 tests)
-│   └── auth.spec.ts               # Phase 2 tests (24 tests covering 16 scenarios)
+│   ├── auth.spec.ts               # Phase 2 tests (24 tests covering 16 scenarios)
+│   └── requests-and-categories.spec.ts # Phase 3 tests (32 tests covering 32 scenarios)
 ├── .env                           # Environment settings (git-ignored)
 ├── .env.example                   # Environment template
 ├── .gitignore                     # Git ignore rules
@@ -293,9 +456,9 @@ FixFlow/
 
 - [x] **Phase 1: Project Setup, Architecture & In-Memory Storage** (Completed)
 - [x] **Phase 2: Authentication & Role-Based Access Control** (Completed)
-- [ ] **Phase 3: Service Catalog & Category Management** (Upcoming)
-- [ ] **Phase 4: Service Request Creation & Scoped Discovery** (Upcoming)
-- [ ] **Phase 5: Dispatch Workflow & Repair Lifecycle** (Upcoming)
+- [x] **Phase 3: Service Catalog & Service Request CRUD** (Completed)
+- [ ] **Phase 4: Dispatch Workflow & Technician Assignment** (Upcoming)
+- [ ] **Phase 5: Repair Progress, Completion & Reopening** (Upcoming)
 - [ ] **Phase 6: Dashboards, Operational Metrics & Feedback** (Upcoming)
 - [ ] **Phase 7: Request Lifecycle Tracing & Logging** (Upcoming)
 - [ ] **Phase 8: Postman Collection, Verification & Final Submission Package** (Upcoming)
