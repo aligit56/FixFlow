@@ -14,12 +14,10 @@ import {
   Param,
   ParseIntPipe,
   UseGuards,
-  UseInterceptors,
   NotFoundException,
   Inject,
 } from '@nestjs/common';
 import { JwtAuthGuard, RolesGuard, Roles, CurrentUser } from '../auth';
-import { TransformInterceptor } from '../shared/interceptors/transform.interceptor';
 import { UserRole } from '../shared/enums';
 import { SafeUser } from '../shared/models';
 import { FIXFLOW_STORE, IFixFlowStore } from '../storage';
@@ -32,12 +30,11 @@ export class LifecycleController {
 
   /**
    * Instrumented protected route with full cross-cutting pipeline.
-   * Bound with JwtAuthGuard, RolesGuard, ParseIntPipe, and TransformInterceptor.
+   * Uses the globally registered response interceptor with its route guards and pipe.
    */
   @Get('instrumented/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.REQUESTER, UserRole.TECHNICIAN, UserRole.DISPATCHER)
-  @UseInterceptors(TransformInterceptor)
   getInstrumented(
     @CurrentUser() user: SafeUser,
     @Param('id', ParseIntPipe) id: number,

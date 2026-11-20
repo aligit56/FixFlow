@@ -44,25 +44,25 @@ describe('Phase 3 — Categories & Service Requests', () => {
       email: 'dispatcher@fixflow.com',
       password: 'Password123',
     });
-    dispatcherToken = dLog.body.accessToken;
+    dispatcherToken = dLog.body.data.accessToken;
 
     const r1Log = await request(server).post('/api/auth/login').send({
       email: 'requester1@fixflow.com',
       password: 'Password123',
     });
-    requester1Token = r1Log.body.accessToken;
+    requester1Token = r1Log.body.data.accessToken;
 
     const r2Log = await request(server).post('/api/auth/login').send({
       email: 'requester2@fixflow.com',
       password: 'Password123',
     });
-    requester2Token = r2Log.body.accessToken;
+    requester2Token = r2Log.body.data.accessToken;
 
     const t1Log = await request(server).post('/api/auth/login').send({
       email: 'tech1@fixflow.com',
       password: 'Password123',
     });
-    tech1Token = t1Log.body.accessToken;
+    tech1Token = t1Log.body.data.accessToken;
   });
 
   afterAll(async () => {
@@ -85,10 +85,10 @@ describe('Phase 3 — Categories & Service Requests', () => {
         })
         .expect(201);
 
-      expect(res.body.id).toBeDefined();
-      expect(res.body.name).toBe('HVAC Air Conditioning');
-      expect(res.body.isActive).toBe(true);
-      createdCatId = res.body.id;
+      expect(res.body.data.id).toBeDefined();
+      expect(res.body.data.name).toBe('HVAC Air Conditioning');
+      expect(res.body.data.isActive).toBe(true);
+      createdCatId = res.body.data.id;
     });
 
     it('2. Requester cannot create category (403)', async () => {
@@ -133,7 +133,7 @@ describe('Phase 3 — Categories & Service Requests', () => {
         })
         .expect(200);
 
-      expect(res.body.description).toBe(
+      expect(res.body.data.description).toBe(
         'Updated ventilation and air temperature maintenance',
       );
     });
@@ -144,7 +144,7 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      expect(res.body.isActive).toBe(false);
+      expect(res.body.data.isActive).toBe(false);
 
       // Verify it is excluded from active list
       const listRes = await request(server)
@@ -152,7 +152,7 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      const found = listRes.body.find((c: any) => c.id === createdCatId);
+      const found = listRes.body.data.find((c: any) => c.id === createdCatId);
       expect(found).toBeUndefined();
     });
 
@@ -192,11 +192,11 @@ describe('Phase 3 — Categories & Service Requests', () => {
         })
         .expect(201);
 
-      expect(res.body.id).toBeDefined();
-      expect(res.body.title).toBe('Faulty Projector in Lab 3');
-      expect(res.body.status).toBe(RequestStatus.OPEN);
-      expect(res.body.requesterId).toBe(1);
-      testRequestId = res.body.id;
+      expect(res.body.data.id).toBeDefined();
+      expect(res.body.data.title).toBe('Faulty Projector in Lab 3');
+      expect(res.body.data.status).toBe(RequestStatus.OPEN);
+      expect(res.body.data.requesterId).toBe(1);
+      testRequestId = res.body.data.id;
     });
 
     it('9. Unauthenticated request rejected (401)', async () => {
@@ -295,11 +295,11 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.status).toBe(RequestStatus.OPEN);
-      expect(res.body.assignedTechnicianId).toBeNull();
-      expect(res.body.history).toHaveLength(1);
-      expect(res.body.history[0].oldStatus).toBeNull();
-      expect(res.body.history[0].newStatus).toBe(RequestStatus.OPEN);
+      expect(res.body.data.status).toBe(RequestStatus.OPEN);
+      expect(res.body.data.assignedTechnicianId).toBeNull();
+      expect(res.body.data.history).toHaveLength(1);
+      expect(res.body.data.history[0].oldStatus).toBeNull();
+      expect(res.body.data.history[0].newStatus).toBe(RequestStatus.OPEN);
     });
   });
 
@@ -325,7 +325,7 @@ describe('Phase 3 — Categories & Service Requests', () => {
           room: 'Washroom 2B',
           priority: RequestPriority.MEDIUM,
         });
-      req1Id = r1.body.id;
+      req1Id = r1.body.data.id;
     });
 
     it('14. Requester sees only their own requests', async () => {
@@ -335,8 +335,8 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester2Token}`)
         .expect(200);
 
-      expect(res.body.total).toBe(0);
-      expect(res.body.items).toHaveLength(0);
+      expect(res.body.data.total).toBe(0);
+      expect(res.body.data.items).toHaveLength(0);
     });
 
     it('15. Dispatcher sees all requests', async () => {
@@ -345,8 +345,8 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      expect(res.body.total).toBeGreaterThanOrEqual(1);
-      const found = res.body.items.find((r: any) => r.id === req1Id);
+      expect(res.body.data.total).toBeGreaterThanOrEqual(1);
+      const found = res.body.data.items.find((r: any) => r.id === req1Id);
       expect(found).toBeDefined();
     });
 
@@ -357,7 +357,7 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
 
-      expect(res.body.total).toBe(0);
+      expect(res.body.data.total).toBe(0);
     });
 
     it('17. Request detail authorization (403 for unauthorized users)', async () => {
@@ -407,7 +407,7 @@ describe('Phase 3 — Categories & Service Requests', () => {
           room: 'Room 12',
           priority: RequestPriority.LOW,
         });
-      editReqId = r.body.id;
+      editReqId = r.body.data.id;
     });
 
     it('18. Request editing by owning requester (200)', async () => {
@@ -420,8 +420,8 @@ describe('Phase 3 — Categories & Service Requests', () => {
         })
         .expect(200);
 
-      expect(res.body.title).toBe('Broken Wooden Chair in Classroom');
-      expect(res.body.room).toBe('Room 14');
+      expect(res.body.data.title).toBe('Broken Wooden Chair in Classroom');
+      expect(res.body.data.room).toBe('Room 14');
     });
 
     it('19. Unauthorized editing rejected (403)', async () => {
@@ -455,7 +455,7 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.status).toBe(RequestStatus.CANCELLED);
+      expect(res.body.data.status).toBe(RequestStatus.CANCELLED);
     });
 
     it('22. Repeated cancellation rejection (409)', async () => {
@@ -483,9 +483,9 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.history).toHaveLength(2);
-      expect(res.body.history[1].oldStatus).toBe(RequestStatus.OPEN);
-      expect(res.body.history[1].newStatus).toBe(RequestStatus.CANCELLED);
+      expect(res.body.data.history).toHaveLength(2);
+      expect(res.body.data.history[1].oldStatus).toBe(RequestStatus.OPEN);
+      expect(res.body.data.history[1].newStatus).toBe(RequestStatus.CANCELLED);
     });
   });
 
@@ -546,8 +546,8 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.total).toBe(1);
-      expect(res.body.items[0].title).toContain('Projector');
+      expect(res.body.data.total).toBe(1);
+      expect(res.body.data.items[0].title).toContain('Projector');
     });
 
     it('25. Filter by status', async () => {
@@ -556,8 +556,8 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.total).toBe(4);
-      res.body.items.forEach((item: any) => {
+      expect(res.body.data.total).toBe(4);
+      res.body.data.items.forEach((item: any) => {
         expect(item.status).toBe(RequestStatus.OPEN);
       });
     });
@@ -568,8 +568,8 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.total).toBe(2);
-      res.body.items.forEach((item: any) => {
+      expect(res.body.data.total).toBe(2);
+      res.body.data.items.forEach((item: any) => {
         expect(item.priority).toBe(RequestPriority.HIGH);
       });
     });
@@ -580,8 +580,8 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.total).toBe(1);
-      expect(res.body.items[0].building).toBe('Computing Block');
+      expect(res.body.data.total).toBe(1);
+      expect(res.body.data.items[0].building).toBe('Computing Block');
     });
 
     it('28. Pagination', async () => {
@@ -590,17 +590,17 @@ describe('Phase 3 — Categories & Service Requests', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(page1.body.items).toHaveLength(2);
-      expect(page1.body.total).toBe(4);
-      expect(page1.body.totalPages).toBe(2);
+      expect(page1.body.data.items).toHaveLength(2);
+      expect(page1.body.data.total).toBe(4);
+      expect(page1.body.data.totalPages).toBe(2);
 
       const page2 = await request(server)
         .get('/api/requests?page=2&limit=2')
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(page2.body.items).toHaveLength(2);
-      expect(page2.body.items[0].id).not.toBe(page1.body.items[0].id);
+      expect(page2.body.data.items).toHaveLength(2);
+      expect(page2.body.data.items[0].id).not.toBe(page1.body.data.items[0].id);
     });
 
     it('29. Invalid pagination parameters (400)', async () => {
@@ -693,7 +693,7 @@ describe('Phase 3 — Categories & Service Requests', () => {
         })
         .expect(201);
 
-      const reqId = created.body.id;
+      const reqId = created.body.data.id;
 
       // Fire edit and cancel at the exact same moment
       const [editRes, cancelRes] = await Promise.all([

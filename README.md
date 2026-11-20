@@ -2,6 +2,7 @@
 
 **Course:** CS-301 Full Stack Web Development (Fall 2026) — Assignment 2  
 **Institution:** Air University Islamabad, Department of Computer Science  
+**Student Name:** Muhammad Ali<br>
 **Student Roll Number:** 241896  
 **Project:** FixFlow (NestJS 11 LTS + TypeScript 5.7 REST API)
 
@@ -53,7 +54,7 @@ copy .env.example .env
 | `JWT_SECRET` | Secret key used to sign JWT access tokens | `fixflow-dev-secret-key-2026` |
 | `JWT_EXPIRY` | Token lifespan | `1h` |
 | `DEMO_PASSWORD` | Default password for seeded accounts | `Password123` |
-| `AUTO_SEED` | Auto-seed categories & users on server start | `true` |
+| `AUTO_SEED` | Auto-seed categories, users, and representative requests on server start | `true` |
 
 ## Running the Application
 
@@ -67,7 +68,7 @@ npm run build
 # Start production server
 npm run start:prod
 
-# Run all automated tests (163 tests)
+# Run all automated tests (165 tests)
 npm test
 
 # Run tests with code coverage
@@ -125,9 +126,13 @@ When the server starts with `AUTO_SEED=true`, the following demo accounts are im
 | `3` | IT Support | Campus networks, projectors, WiFi, and lab workstations | `true` |
 | `4` | Furniture | Desks, chairs, whiteboards, and door/window fittings | `true` |
 
+Automatic startup seeding also creates five representative requests across the `OPEN`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, and `CLOSED` states, with status history, assignment records, and one sample feedback entry. `npm run seed` resets the in-memory data and creates the same demo data.
+
 ---
 
 ## Authentication Endpoints & PowerShell Examples
+
+All successful JSON responses are returned in `{ "success": true, "data": ..., "requestId": "..." }`. The payload shown in each example is the value of `data`; HTTP error responses remain standard NestJS error bodies.
 
 ### 1. Register a Requester
 - **Route:** `POST /api/auth/register`
@@ -184,7 +189,7 @@ $loginResponse = Invoke-RestMethod -Uri "http://localhost:3000/api/auth/login" `
     -Body $credentials `
     -ContentType "application/json"
 
-$token = $loginResponse.accessToken
+$token = $loginResponse.data.accessToken
 Write-Host "JWT Token received: $token"
 ```
 
@@ -267,7 +272,7 @@ Invoke-RestMethod -Uri "http://localhost:3000/api/categories" `
 |--------|----------|---------------|-------------|--------------|
 | `POST` | `/api/requests` | `REQUESTER` | Create request (max 5 active limit) | `201`, `400`, `401`, `403`, `409` |
 | `GET` | `/api/requests` | Authenticated | Filtered & paginated list (scoped by role) | `200`, `400`, `401` |
-| `GET` | `/api/requests/:id` | Authenticated | Request details + category + audit history | `200`, `401`, `403`, `404` |
+| `GET` | `/api/requests/:id` | Authenticated | Request details + category + assignment history + audit history | `200`, `401`, `403`, `404` |
 | `PATCH` | `/api/requests/:id` | Owning `REQUESTER` | Edit OPEN request fields | `200`, `400`, `401`, `403`, `404`, `409` |
 | `POST` | `/api/requests/:id/cancel` | Owning `REQUESTER` | Cancel OPEN request | `200`, `401`, `403`, `404`, `409` |
 
@@ -326,6 +331,8 @@ $request = Invoke-RestMethod -Uri "http://localhost:3000/api/requests" `
 }
 ```
 
+The detail response also contains an `assignments` array with each assignment's technician, dispatcher, and timestamp.
+
 ---
 
 ### 2. Search, Filter, and Paginate Requests
@@ -370,6 +377,8 @@ $request = Invoke-RestMethod -Uri "http://localhost:3000/api/requests" `
 ## Dispatch Workflow & Technician Assignment (Phase 4)
 
 ### Request Lifecycle & State Transitions
+
+Technician acceptance and rejection are optional workflow extensions. Rejection returns an `ASSIGNED` request to `OPEN`; the required workflow can proceed directly from assignment to starting work.
 
 ```
                     ┌─────────────┐
@@ -675,6 +684,7 @@ $request = Invoke-RestMethod -Uri "http://localhost:3000/api/requests" `
 ### 2. Response Transformation Interceptor
 - **Interceptor:** `TransformInterceptor` (`src/shared/interceptors/transform.interceptor.ts`)
 - **Behavior:**
+  - Registered globally with `APP_INTERCEPTOR`, so every successful JSON endpoint uses this response contract (including health and authentication endpoints).
   - Envelopes successful JSON responses into the assignment-defined contract:
     ```json
     {
@@ -697,12 +707,12 @@ Bound with:
 2. `JwtAuthGuard` (controller level)
 3. `RolesGuard` (`@Roles(...)`)
 4. `ParseIntPipe` (parameter level on `:id`)
-5. `@UseInterceptors(TransformInterceptor)`
+5. Global `TransformInterceptor` (`APP_INTERCEPTOR`)
 6. `LifecycleController` handler
 
 **Pipeline Execution Order and Early-Exit Behavior:**
 - **Success Case (200 OK):**
-  `Middleware (assigns reqId) -> JwtAuthGuard (validates JWT) -> RolesGuard (matches role) -> ParseIntPipe (parses numeric ID) -> Controller (fetches data) -> TransformInterceptor (wraps { success: true, data, requestId }) -> Middleware finish log`.
+  `Middleware (assigns reqId) -> JwtAuthGuard (validates JWT) -> RolesGuard (matches role) -> ParseIntPipe (parses numeric ID) -> Controller (fetches data) -> Global TransformInterceptor (wraps { success: true, data, requestId }) -> Middleware finish log`.
 - **Authentication Failure (401 Unauthorized):**
   Missing or invalid JWT token is caught by `JwtAuthGuard`. Request exits immediately with HTTP 401; `RolesGuard`, `ParseIntPipe`, Controller, and `TransformInterceptor` are **skipped**. Middleware finish log records `401`.
 - **Validation Failure (400 Bad Request):**
@@ -732,7 +742,7 @@ npm run test:postman
 **Newman Test Results:**
 - **65 requests** executed across 13 folders
 - **100 assertions** evaluated with **0 failures**
-- Total execution time: **~9.1 seconds**
+- Total execution time: **~6.9 seconds**
 - Complete execution log in `docs/postman-test-report.md`.
 
 ---
@@ -743,7 +753,8 @@ Detailed engineering documentation is available in the `docs/` directory:
 - [requirements-audit.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/requirements-audit.md) — 100-mark rubric audit mapping all 32 assessable requirements.
 - [api-inventory.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/api-inventory.md) — Complete endpoint catalog with DTOs, parameters, and status codes.
 - [security-audit.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/security-audit.md) — RBAC, ownership checks, password hashing, and dependency vulnerability report.
-- [test-summary.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/test-summary.md) — Comprehensive breakdown of all 163 automated Jest/Supertest tests.
+- [test-summary.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/test-summary.md) — Comprehensive breakdown of all 165 automated Jest/Supertest tests.
+- [implementation-evidence.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/implementation-evidence.md) — Live API checks and implementation verification evidence.
 - [postman-test-report.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/postman-test-report.md) — Full Newman CLI execution output and test metrics.
 - [api-documentation.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/api-documentation.md) — Complete REST API reference manual.
 - [demo-guide.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/demo-guide.md) — Viva presentation script and likely viva questions & answers.
@@ -851,7 +862,7 @@ FixFlow/
 │   ├── requirements-audit.md      # Line-by-line 100-mark rubric audit (32/32 PASS)
 │   ├── api-inventory.md           # Complete catalog of all endpoints, DTOs & status codes
 │   ├── security-audit.md          # RBAC, ownership, JWT, sanitization & npm audit report
-│   ├── test-summary.md            # Execution breakdown of all 163 automated tests
+│   ├── test-summary.md            # Execution breakdown of all 165 automated tests
 │   ├── postman-test-report.md     # Newman CLI execution results (65/65 requests, 100/100 assertions)
 │   ├── api-documentation.md       # Comprehensive REST API reference manual
 │   └── demo-guide.md              # University project viva guide and likely questions & answers
@@ -888,4 +899,4 @@ FixFlow/
 - [x] **Phase 5: Feedback, Ratings, Dashboards & Technician Metrics** (Completed)
 - [x] **Phase 6: Complete Assignment Audit, Security Hardening & Integration Testing** (Completed)
 - [x] **Phase 7: Postman Collection, Automated API Testing & Final Documentation** (Completed)
-- [ ] **Phase 8: Final Submission Verification, Package Assembly & Cleanup** (Upcoming)
+- [ ] **Phase 8: Final Submission Verification and ZIP assembly** (Deferred until final packaging)

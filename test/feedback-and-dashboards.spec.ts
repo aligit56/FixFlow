@@ -51,37 +51,37 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
       email: 'dispatcher@fixflow.com',
       password: 'Password123',
     });
-    dispatcherToken = dLog.body.accessToken;
+    dispatcherToken = dLog.body.data.accessToken;
 
     const r1Log = await request(server).post('/api/auth/login').send({
       email: 'requester1@fixflow.com',
       password: 'Password123',
     });
-    requester1Token = r1Log.body.accessToken;
+    requester1Token = r1Log.body.data.accessToken;
 
     const r2Log = await request(server).post('/api/auth/login').send({
       email: 'requester2@fixflow.com',
       password: 'Password123',
     });
-    requester2Token = r2Log.body.accessToken;
+    requester2Token = r2Log.body.data.accessToken;
 
     const t1Log = await request(server).post('/api/auth/login').send({
       email: 'tech1@fixflow.com',
       password: 'Password123',
     });
-    tech1Token = t1Log.body.accessToken;
+    tech1Token = t1Log.body.data.accessToken;
 
     const t2Log = await request(server).post('/api/auth/login').send({
       email: 'tech2@fixflow.com',
       password: 'Password123',
     });
-    tech2Token = t2Log.body.accessToken;
+    tech2Token = t2Log.body.data.accessToken;
 
     const t3Log = await request(server).post('/api/auth/login').send({
       email: 'tech3@fixflow.com',
       password: 'Password123',
     });
-    tech3Token = t3Log.body.accessToken;
+    tech3Token = t3Log.body.data.accessToken;
   }, 30000);
 
   afterAll(async () => {
@@ -108,7 +108,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
       })
       .expect(201);
 
-    const reqId = createRes.body.id;
+    const reqId = createRes.body.data.id;
 
     await request(server)
       .post(`/api/requests/${reqId}/assign`)
@@ -157,11 +157,11 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         })
         .expect(201);
 
-      expect(res.body.id).toBeDefined();
-      expect(res.body.requestId).toBe(reqId);
-      expect(res.body.rating).toBe(5);
-      expect(res.body.comment).toBe('Excellent, prompt repair!');
-      expect(res.body.technicianId).toBe(3); // Tech 1
+      expect(res.body.data.id).toBeDefined();
+      expect(res.body.data.requestId).toBe(reqId);
+      expect(res.body.data.rating).toBe(5);
+      expect(res.body.data.comment).toBe('Excellent, prompt repair!');
+      expect(res.body.data.technicianId).toBe(3); // Tech 1
     });
 
     it('2. Feedback by unrelated requester rejected (403)', async () => {
@@ -208,7 +208,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         });
 
       await request(server)
-        .post(`/api/requests/${createRes.body.id}/feedback`)
+        .post(`/api/requests/${createRes.body.data.id}/feedback`)
         .set('Authorization', `Bearer ${requester1Token}`)
         .send({ rating: 5 })
         .expect(409);
@@ -226,7 +226,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
           room: '10',
           priority: RequestPriority.LOW,
         });
-      const reqId = createRes.body.id;
+      const reqId = createRes.body.data.id;
 
       await request(server)
         .post(`/api/requests/${reqId}/assign`)
@@ -273,7 +273,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
           room: '10',
           priority: RequestPriority.LOW,
         });
-      const reqId = createRes.body.id;
+      const reqId = createRes.body.data.id;
 
       await request(server)
         .post(`/api/requests/${reqId}/cancel`)
@@ -396,7 +396,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .send({ rating: 5 })
         .expect(201);
 
-      expect(res.body.technicianId).toBe(3);
+      expect(res.body.data.technicianId).toBe(3);
     });
 
     it('15. Reassignment does not misattribute feedback (attributed to final successful tech)', async () => {
@@ -412,7 +412,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
           room: '202',
           priority: RequestPriority.MEDIUM,
         });
-      const reqId = createRes.body.id;
+      const reqId = createRes.body.data.id;
 
       // 2. Assign to Tech 1 (id: 3)
       await request(server)
@@ -477,7 +477,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .expect(201);
 
       // Feedback must be attributed strictly to Tech 3 (id: 5), not Tech 1!
-      expect(fbRes.body.technicianId).toBe(5);
+      expect(fbRes.body.data.technicianId).toBe(5);
     });
   });
 
@@ -502,8 +502,8 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.rating).toBe(5);
-      expect(res.body.comment).toBe('Great service');
+      expect(res.body.data.rating).toBe(5);
+      expect(res.body.data.comment).toBe('Great service');
     });
 
     it('17. Dispatcher and assigned technician can view feedback (200)', async () => {
@@ -564,14 +564,14 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.total).toBe(2);
-      expect(res.body.open).toBe(1);
-      expect(res.body.closed).toBe(1);
-      expect(res.body.active).toBe(1);
-      expect(res.body.feedbackSubmitted).toBe(1);
-      expect(res.body.awaitingFeedback).toBe(0);
-      expect(res.body.byStatus.OPEN).toBe(1);
-      expect(res.body.byStatus.CLOSED).toBe(1);
+      expect(res.body.data.total).toBe(2);
+      expect(res.body.data.open).toBe(1);
+      expect(res.body.data.closed).toBe(1);
+      expect(res.body.data.active).toBe(1);
+      expect(res.body.data.feedbackSubmitted).toBe(1);
+      expect(res.body.data.awaitingFeedback).toBe(0);
+      expect(res.body.data.byStatus.OPEN).toBe(1);
+      expect(res.body.data.byStatus.CLOSED).toBe(1);
     });
 
     it('20. Requester dashboard isolates data between users', async () => {
@@ -582,9 +582,9 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${requester2Token}`)
         .expect(200);
 
-      expect(r2Res.body.total).toBe(0);
-      expect(r2Res.body.active).toBe(0);
-      expect(r2Res.body.closed).toBe(0);
+      expect(r2Res.body.data.total).toBe(0);
+      expect(r2Res.body.data.active).toBe(0);
+      expect(r2Res.body.data.closed).toBe(0);
     });
 
     it('21. Technician dashboard counts and metrics', async () => {
@@ -600,13 +600,13 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
 
-      expect(res.body.technicianId).toBe(3);
-      expect(res.body.closed).toBe(1);
-      expect(res.body.totalCompleted).toBe(1);
-      expect(res.body.feedbackCount).toBe(1);
-      expect(res.body.averageRating).toBe(5);
-      expect(res.body.activeWorkload).toBe(0);
-      expect(res.body.availableCapacity).toBe(3);
+      expect(res.body.data.technicianId).toBe(3);
+      expect(res.body.data.closed).toBe(1);
+      expect(res.body.data.totalCompleted).toBe(1);
+      expect(res.body.data.feedbackCount).toBe(1);
+      expect(res.body.data.averageRating).toBe(5);
+      expect(res.body.data.activeWorkload).toBe(0);
+      expect(res.body.data.availableCapacity).toBe(3);
     });
 
     it('22. Technician dashboard isolates data from other technicians', async () => {
@@ -617,10 +617,10 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${tech2Token}`)
         .expect(200);
 
-      expect(t2Res.body.technicianId).toBe(4);
-      expect(t2Res.body.totalCompleted).toBe(0);
-      expect(t2Res.body.feedbackCount).toBe(0);
-      expect(t2Res.body.averageRating).toBeNull();
+      expect(t2Res.body.data.technicianId).toBe(4);
+      expect(t2Res.body.data.totalCompleted).toBe(0);
+      expect(t2Res.body.data.feedbackCount).toBe(0);
+      expect(t2Res.body.data.averageRating).toBeNull();
     });
 
     it('23. Technician capacity reporting updates with active workload', async () => {
@@ -638,7 +638,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         });
 
       await request(server)
-        .post(`/api/requests/${createRes.body.id}/assign`)
+        .post(`/api/requests/${createRes.body.data.id}/assign`)
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .send({ technicianId: 3 });
 
@@ -647,9 +647,9 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
 
-      expect(res.body.assigned).toBe(1);
-      expect(res.body.activeWorkload).toBe(1);
-      expect(res.body.availableCapacity).toBe(2);
+      expect(res.body.data.assigned).toBe(1);
+      expect(res.body.data.activeWorkload).toBe(1);
+      expect(res.body.data.availableCapacity).toBe(2);
     });
 
     it('24. Dispatcher dashboard reports system-wide statistics', async () => {
@@ -660,10 +660,10 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      expect(res.body.totalRequests).toBe(1);
-      expect(res.body.byStatus.CLOSED).toBe(1);
-      expect(res.body.totalTechnicians).toBe(3);
-      expect(res.body.technicians).toHaveLength(3);
+      expect(res.body.data.totalRequests).toBe(1);
+      expect(res.body.data.byStatus.CLOSED).toBe(1);
+      expect(res.body.data.totalTechnicians).toBe(3);
+      expect(res.body.data.technicians).toHaveLength(3);
     });
 
     it('25. Dispatcher dashboard accurately counts by status', async () => {
@@ -687,10 +687,10 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      expect(res.body.totalRequests).toBe(2);
-      expect(res.body.byStatus.OPEN).toBe(1);
-      expect(res.body.byStatus.CLOSED).toBe(1);
-      expect(res.body.requestsAwaitingAssignment).toBe(1);
+      expect(res.body.data.totalRequests).toBe(2);
+      expect(res.body.data.byStatus.OPEN).toBe(1);
+      expect(res.body.data.byStatus.CLOSED).toBe(1);
+      expect(res.body.data.requestsAwaitingAssignment).toBe(1);
     });
 
     it('26. Dispatcher dashboard counts by category', async () => {
@@ -712,7 +712,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      const hvacCat = res.body.byCategory.find((c: any) => c.categoryId === 1);
+      const hvacCat = res.body.data.byCategory.find((c: any) => c.categoryId === 1);
       expect(hvacCat).toBeDefined();
       expect(hvacCat.total).toBe(1);
       expect(hvacCat.active).toBe(1);
@@ -736,8 +736,8 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      expect(res.body.byPriority.HIGH).toBe(1);
-      expect(res.body.byPriority.LOW).toBe(0);
+      expect(res.body.data.byPriority.HIGH).toBe(1);
+      expect(res.body.data.byPriority.LOW).toBe(0);
     });
 
     it('28. Empty dataset reporting returns valid zeroes and nulls', async () => {
@@ -749,10 +749,10 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      expect(dispRes.body.totalRequests).toBe(0);
-      expect(dispRes.body.byStatus.OPEN).toBe(0);
-      expect(dispRes.body.technicians[0].feedbackCount).toBe(0);
-      expect(dispRes.body.technicians[0].averageRating).toBeNull();
+      expect(dispRes.body.data.totalRequests).toBe(0);
+      expect(dispRes.body.data.byStatus.OPEN).toBe(0);
+      expect(dispRes.body.data.technicians[0].feedbackCount).toBe(0);
+      expect(dispRes.body.data.technicians[0].averageRating).toBeNull();
     });
 
     it('29. Cancelled requests do not count as active workload', async () => {
@@ -769,7 +769,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         });
 
       await request(server)
-        .post(`/api/requests/${createRes.body.id}/cancel`)
+        .post(`/api/requests/${createRes.body.data.id}/cancel`)
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
@@ -778,8 +778,8 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(rRes.body.cancelled).toBe(1);
-      expect(rRes.body.active).toBe(0);
+      expect(rRes.body.data.cancelled).toBe(1);
+      expect(rRes.body.data.active).toBe(0);
     });
 
     it('30. Technician average rating calculation with multiple ratings', async () => {
@@ -801,7 +801,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      const tech1Summary = res.body.technicians.find((t: any) => t.id === 3);
+      const tech1Summary = res.body.data.technicians.find((t: any) => t.id === 3);
       expect(tech1Summary.feedbackCount).toBe(2);
       expect(tech1Summary.averageRating).toBe(4.5);
     });
@@ -839,21 +839,21 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .get('/api/dashboard')
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
-      expect(rDash.body.open).toBeDefined();
+      expect(rDash.body.data.open).toBeDefined();
 
       // Technician gets technician dashboard
       const tDash = await request(server)
         .get('/api/dashboard')
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
-      expect(tDash.body.technicianId).toBe(3);
+      expect(tDash.body.data.technicianId).toBe(3);
 
       // Dispatcher gets dispatcher dashboard
       const dDash = await request(server)
         .get('/api/dashboard')
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
-      expect(dDash.body.totalTechnicians).toBeDefined();
+      expect(dDash.body.data.totalTechnicians).toBeDefined();
     });
 
     it('34. Full request lifecycle followed by feedback submission', async () => {
@@ -870,7 +870,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
           priority: RequestPriority.HIGH,
         })
         .expect(201);
-      const reqId = createRes.body.id;
+      const reqId = createRes.body.data.id;
 
       // 2. Assign to Tech 3 (supports Electrical)
       await request(server)
@@ -910,7 +910,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         })
         .expect(201);
 
-      expect(fbRes.body.technicianId).toBe(5);
+      expect(fbRes.body.data.technicianId).toBe(5);
 
       // 7. Requester views feedback
       const getFb = await request(server)
@@ -918,7 +918,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(getFb.body.rating).toBe(5);
+      expect(getFb.body.data.rating).toBe(5);
     });
 
     it('35. Technician metrics reflect accurate rating and completed work after full workflow', async () => {
@@ -934,12 +934,12 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
         .set('Authorization', `Bearer ${tech3Token}`)
         .expect(200);
 
-      expect(res.body.technicianId).toBe(5);
-      expect(res.body.closed).toBe(1);
-      expect(res.body.totalCompleted).toBe(1);
-      expect(res.body.feedbackCount).toBe(1);
-      expect(res.body.averageRating).toBe(5);
-      expect(res.body.activeWorkload).toBe(0);
+      expect(res.body.data.technicianId).toBe(5);
+      expect(res.body.data.closed).toBe(1);
+      expect(res.body.data.totalCompleted).toBe(1);
+      expect(res.body.data.feedbackCount).toBe(1);
+      expect(res.body.data.averageRating).toBe(5);
+      expect(res.body.data.activeWorkload).toBe(0);
     });
   });
 });

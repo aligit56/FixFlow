@@ -10,12 +10,14 @@ import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { FIXFLOW_STORE, IFixFlowStore, InMemoryStore } from '../src/storage';
 import { RequestStatus, RequestPriority, UserRole } from '../src/shared/enums';
+import { SeedService } from '../src/users/seed.service';
 
 describe('Phase 1 — FixFlow Foundation', () => {
   let app: INestApplication;
   let moduleFixture: TestingModule;
   let server: any;
   let store: IFixFlowStore;
+  let seedService: SeedService;
 
   beforeAll(async () => {
     moduleFixture = await Test.createTestingModule({
@@ -28,6 +30,7 @@ describe('Phase 1 — FixFlow Foundation', () => {
 
     server = app.getHttpAdapter().getInstance();
     store = moduleFixture.get<IFixFlowStore>(FIXFLOW_STORE);
+    seedService = moduleFixture.get<SeedService>(SeedService);
   });
 
   afterAll(async () => {
@@ -47,11 +50,15 @@ describe('Phase 1 — FixFlow Foundation', () => {
   // Test 2: Health endpoint
   // ==========================================
   describe('GET /api/health', () => {
-    it('should return { status: "ok" }', () => {
+    it('should return the health payload in a success envelope', async () => {
       return request(server)
         .get('/api/health')
         .expect(200)
-        .expect({ status: 'ok' });
+        .expect((res) => {
+          expect(res.body.success).toBe(true);
+          expect(res.body.data).toEqual({ status: 'ok' });
+          expect(res.body.requestId).toBe(res.headers['x-request-id']);
+        });
     });
   });
 
@@ -371,6 +378,35 @@ describe('Phase 1 — FixFlow Foundation', () => {
       const tx = store.beginTransaction();
       expect(() => store.beginTransaction()).toThrow();
       tx.rollback();
+    });
+  });
+
+  describe('Representative demo request seeding', () => {
+    it('seeds each main request status with matching audit and assignment data', async () => {
+      await seedService.seed(true, true);
+
+      const requests = store.findAllServiceRequests();
+      expect(requests).toHaveLength(5);
+      expect(new Set(requests.map((item) => item.status))).toEqual(
+        new Set([
+          RequestStatus.OPEN,
+          RequestStatus.ASSIGNED,
+          RequestStatus.IN_PROGRESS,
+          RequestStatus.RESOLVED,
+          RequestStatus.CLOSED,
+        ]),
+      );
+      expect(
+        requests.flatMap((item) =>
+          store.findStatusHistoryByRequestId(item.id),
+        ),
+      ).toHaveLength(15);
+      expect(
+        requests.flatMap((item) =>
+          store.findAssignmentsByRequestId(item.id),
+        ),
+      ).toHaveLength(4);
+      expect(store.findAllFeedback()).toHaveLength(1);
     });
   });
 

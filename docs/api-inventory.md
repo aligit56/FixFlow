@@ -2,6 +2,8 @@
 
 > Complete inventory of all available REST API endpoints in FixFlow, mapping HTTP contracts, security guards, validation rules, status codes, and test coverage.
 
+All successful JSON responses use the global `{ success: true, data, requestId }` envelope. Errors remain standard NestJS error bodies.
+
 ---
 
 ## 1. Authentication Endpoints (`AuthModule`)
@@ -123,7 +125,7 @@
 - **Authentication:** `Bearer <JWT>` (`JwtAuthGuard`)
 - **Allowed Roles:** Dispatcher, owning requester, or assigned technician
 - **Success Status:** `200 OK`
-- **Response Structure:** `RequestDetailResponse` (includes full assignment & status history)
+- **Response Structure:** `RequestDetailResponse` (includes `assignments`, status history, and category)
 - **Error Cases:**
   - `400 Bad Request`: Malformed integer ID.
   - `403 Forbidden`: Unrelated user attempting to view private request.
@@ -324,7 +326,7 @@
 - **Controller:** `LifecycleController` (`src/lifecycle/lifecycle.controller.ts`)
 - **Authentication:** `Bearer <JWT>` (`JwtAuthGuard`, `RolesGuard`)
 - **Allowed Roles:** Authenticated (`REQUESTER`, `TECHNICIAN`, `DISPATCHER`)
-- **Interceptor:** `@UseInterceptors(TransformInterceptor)`
+- **Interceptor:** Global `APP_INTERCEPTOR` (`TransformInterceptor`)
 - **Success Status:** `200 OK`
 - **Response Structure:** `{ success: true, data: { ... }, requestId: string }`
 - **Response Header:** `X-Request-Id: <UUID>`

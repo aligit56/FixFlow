@@ -13,7 +13,7 @@ import {
   MiddlewareConsumer,
 } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_PIPE } from '@nestjs/core';
+import { APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 
 // Feature modules
 import { HealthModule } from './health';
@@ -25,6 +25,7 @@ import { RequestsModule } from './requests';
 import { ReportsModule } from './reports';
 import { LifecycleModule } from './lifecycle';
 import { RequestLoggingMiddleware } from './shared/middleware/request-logging.middleware';
+import { TransformInterceptor } from './shared/interceptors/transform.interceptor';
 
 @Module({
   imports: [
@@ -47,6 +48,10 @@ import { RequestLoggingMiddleware } from './shared/middleware/request-logging.mi
     LifecycleModule,
   ],
   providers: [
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: TransformInterceptor,
+    },
     // Global validation pipe — validates all incoming DTOs
     {
       provide: APP_PIPE,

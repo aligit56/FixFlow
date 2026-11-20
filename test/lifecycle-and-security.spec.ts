@@ -50,31 +50,31 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
       email: 'dispatcher@fixflow.com',
       password: 'Password123',
     });
-    dispatcherToken = dLog.body.accessToken;
+    dispatcherToken = dLog.body.data.accessToken;
 
     const r1Log = await request(server).post('/api/auth/login').send({
       email: 'requester1@fixflow.com',
       password: 'Password123',
     });
-    requester1Token = r1Log.body.accessToken;
+    requester1Token = r1Log.body.data.accessToken;
 
     const r2Log = await request(server).post('/api/auth/login').send({
       email: 'requester2@fixflow.com',
       password: 'Password123',
     });
-    requester2Token = r2Log.body.accessToken;
+    requester2Token = r2Log.body.data.accessToken;
 
     const t1Log = await request(server).post('/api/auth/login').send({
       email: 'tech1@fixflow.com',
       password: 'Password123',
     });
-    tech1Token = t1Log.body.accessToken;
+    tech1Token = t1Log.body.data.accessToken;
 
     const t3Log = await request(server).post('/api/auth/login').send({
       email: 'tech3@fixflow.com',
       password: 'Password123',
     });
-    tech3Token = t3Log.body.accessToken;
+    tech3Token = t3Log.body.data.accessToken;
   }, 30000);
 
   afterAll(async () => {
@@ -129,7 +129,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         })
         .expect(201);
 
-      const reqId = createRes.body.id;
+      const reqId = createRes.body.data.id;
 
       // 2. Call instrumented route
       const res = await request(server)
@@ -143,6 +143,18 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
       expect(res.body.data.message).toBe('Lifecycle demonstration successful');
       expect(res.body.data.requestId).toBe(reqId);
       expect(res.headers['x-request-id']).toBe(res.body.requestId);
+    });
+
+    it('wraps all successful API responses, not only the instrumented route', async () => {
+      const res = await request(server)
+        .get('/api/health')
+        .expect(200);
+
+      expect(res.body).toEqual({
+        success: true,
+        data: { status: 'ok' },
+        requestId: res.headers['x-request-id'],
+      });
     });
 
     it('5. Lifecycle evidence on instrumented route: Auth failure (401) and Validation failure (400)', async () => {
@@ -180,8 +192,8 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
           priority: RequestPriority.HIGH,
         })
         .expect(201);
-      const reqId = cRes.body.id;
-      expect(cRes.body.status).toBe(RequestStatus.OPEN);
+      const reqId = cRes.body.data.id;
+      expect(cRes.body.data.status).toBe(RequestStatus.OPEN);
 
       // 2. Dispatcher assigns Tech 1 (ASSIGNED)
       const aRes = await request(server)
@@ -189,14 +201,14 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .send({ technicianId: 3 })
         .expect(200);
-      expect(aRes.body.status).toBe(RequestStatus.ASSIGNED);
+      expect(aRes.body.data.status).toBe(RequestStatus.ASSIGNED);
 
       // 3. Tech 1 starts (IN_PROGRESS)
       const sRes = await request(server)
         .post(`/api/requests/${reqId}/start`)
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
-      expect(sRes.body.status).toBe(RequestStatus.IN_PROGRESS);
+      expect(sRes.body.data.status).toBe(RequestStatus.IN_PROGRESS);
 
       // 4. Tech 1 resolves (RESOLVED)
       const rRes = await request(server)
@@ -206,14 +218,14 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
           resolutionNote: 'Replaced thermistor sensor and verified setpoint operation.',
         })
         .expect(200);
-      expect(rRes.body.status).toBe(RequestStatus.RESOLVED);
+      expect(rRes.body.data.status).toBe(RequestStatus.RESOLVED);
 
       // 5. Requester closes (CLOSED)
       const clRes = await request(server)
         .post(`/api/requests/${reqId}/close`)
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
-      expect(clRes.body.status).toBe(RequestStatus.CLOSED);
+      expect(clRes.body.data.status).toBe(RequestStatus.CLOSED);
 
       // 6. Requester submits feedback
       const fbRes = await request(server)
@@ -221,15 +233,15 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         .set('Authorization', `Bearer ${requester1Token}`)
         .send({ rating: 5, comment: 'Repaired quickly and thoroughly!' })
         .expect(201);
-      expect(fbRes.body.rating).toBe(5);
-      expect(fbRes.body.technicianId).toBe(3);
+      expect(fbRes.body.data.rating).toBe(5);
+      expect(fbRes.body.data.technicianId).toBe(3);
 
       // 7. Verify status history has all 5 sequential transitions
       const hist = await request(server)
         .get(`/api/requests/${reqId}/history`)
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
-      expect(hist.body).toHaveLength(5);
+      expect(hist.body.data).toHaveLength(5);
     });
 
     it('7. Scenario B: Technician rejection, reassignment, and correct feedback attribution', async () => {
@@ -246,7 +258,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
           priority: RequestPriority.MEDIUM,
         })
         .expect(201);
-      const reqId = cRes.body.id;
+      const reqId = cRes.body.data.id;
 
       // 2. Dispatcher assigns Tech 1 (id: 3)
       await request(server)
@@ -261,8 +273,8 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         .set('Authorization', `Bearer ${tech1Token}`)
         .send({ reason: 'Called for emergency maintenance elsewhere' })
         .expect(200);
-      expect(rejRes.body.status).toBe(RequestStatus.OPEN);
-      expect(rejRes.body.assignedTechnicianId).toBeNull();
+      expect(rejRes.body.data.status).toBe(RequestStatus.OPEN);
+      expect(rejRes.body.data.assignedTechnicianId).toBeNull();
 
       // 4. Dispatcher reassigns to Tech 3 (id: 5, also supports Category 1)
       await request(server)
@@ -297,23 +309,23 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         .expect(201);
 
       // Feedback must be attributed strictly to Tech 3 (id: 5)
-      expect(fb.body.technicianId).toBe(5);
+      expect(fb.body.data.technicianId).toBe(5);
 
       // Verify Tech 1 has 0 feedback
       const t1Dash = await request(server)
         .get('/api/reports/technician')
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
-      expect(t1Dash.body.feedbackCount).toBe(0);
-      expect(t1Dash.body.averageRating).toBeNull();
+      expect(t1Dash.body.data.feedbackCount).toBe(0);
+      expect(t1Dash.body.data.averageRating).toBeNull();
 
       // Verify Tech 3 has 1 feedback with rating 5.0
       const t3Dash = await request(server)
         .get('/api/reports/technician')
         .set('Authorization', `Bearer ${tech3Token}`)
         .expect(200);
-      expect(t3Dash.body.feedbackCount).toBe(1);
-      expect(t3Dash.body.averageRating).toBe(5);
+      expect(t3Dash.body.data.feedbackCount).toBe(1);
+      expect(t3Dash.body.data.averageRating).toBe(5);
     });
 
     it('8. Scenario C: Unauthorized access attempts strictly rejected (403)', async () => {
@@ -329,7 +341,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
           room: '1',
           priority: RequestPriority.LOW,
         });
-      const reqId = cRes.body.id;
+      const reqId = cRes.body.data.id;
 
       // Requester 2 cannot view, edit, cancel, or close Requester 1 request
       await request(server)
@@ -379,7 +391,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
           });
 
         await request(server)
-          .post(`/api/requests/${cRes.body.id}/assign`)
+          .post(`/api/requests/${cRes.body.data.id}/assign`)
           .set('Authorization', `Bearer ${dispatcherToken}`)
           .send({ technicianId: 3 })
           .expect(200);
@@ -399,7 +411,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         });
 
       await request(server)
-        .post(`/api/requests/${c4.body.id}/assign`)
+        .post(`/api/requests/${c4.body.data.id}/assign`)
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .send({ technicianId: 3 })
         .expect(409);
@@ -449,7 +461,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
           room: '1',
           priority: RequestPriority.LOW,
         });
-      const reqId = cRes.body.id;
+      const reqId = cRes.body.data.id;
 
       // Cannot close OPEN request
       await request(server)
@@ -492,7 +504,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
             room: '1',
             priority: RequestPriority.LOW,
           });
-        const reqId = cRes.body.id;
+        const reqId = cRes.body.data.id;
 
         await request(server)
           .post(`/api/requests/${reqId}/assign`)
@@ -523,7 +535,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      const tech1 = res.body.technicians.find((t: any) => t.id === 3);
+      const tech1 = res.body.data.technicians.find((t: any) => t.id === 3);
       expect(tech1.feedbackCount).toBe(3);
       expect(tech1.averageRating).toBe(4.33); // Perfectly rounded to 2 decimal places
     });
@@ -533,19 +545,19 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         .get('/api/dashboard')
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
-      expect(uRes.body.open).toBeDefined();
+      expect(uRes.body.data.open).toBeDefined();
 
       const tRes = await request(server)
         .get('/api/dashboard')
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
-      expect(tRes.body.technicianId).toBe(3);
+      expect(tRes.body.data.technicianId).toBe(3);
 
       const dRes = await request(server)
         .get('/api/dashboard')
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
-      expect(dRes.body.totalRequests).toBeDefined();
+      expect(dRes.body.data.totalRequests).toBeDefined();
     });
 
     it('14. Scenario I: Concurrent competing assignments near limit serialize cleanly', async () => {
@@ -561,7 +573,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
           room: '1',
           priority: RequestPriority.LOW,
         });
-      const reqId = cRes.body.id;
+      const reqId = cRes.body.data.id;
 
       // Two competing assign requests at the same time
       const [res1, res2] = await Promise.all([
@@ -592,7 +604,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
           room: '1',
           priority: RequestPriority.LOW,
         });
-      const reqId = cRes.body.id;
+      const reqId = cRes.body.data.id;
 
       // Assign to Tech 1
       await request(server)
@@ -616,8 +628,8 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(checkRes.body.status).toBe(RequestStatus.ASSIGNED);
-      expect(checkRes.body.history).toHaveLength(2);
+      expect(checkRes.body.data.status).toBe(RequestStatus.ASSIGNED);
+      expect(checkRes.body.data.history).toHaveLength(2);
     });
   });
 });

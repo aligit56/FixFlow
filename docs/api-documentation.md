@@ -3,6 +3,8 @@
 > Complete API reference manual for FixFlow Campus Maintenance and Service Dispatch System.  
 > Base URL: `http://localhost:3000/api`
 
+Every successful JSON response is globally wrapped as `{ "success": true, "data": ..., "requestId": "..." }`. Response examples below show the value inside `data`; error responses keep NestJS's standard error format.
+
 ---
 
 ## 1. System & Health
@@ -12,7 +14,11 @@
 - **Access:** Public.
 - **Response `200 OK`:**
   ```json
-  { "status": "ok" }
+  {
+    "success": true,
+    "data": { "status": "ok" },
+    "requestId": "<request-id>"
+  }
   ```
 
 ---
@@ -176,7 +182,7 @@
   ```
 
 ### `GET /api/requests/:id`
-- **Description:** Retrieve details of a request, including category and status history.
+- **Description:** Retrieve details of a request, including category, assignment records, and status history.
 - **Access:** Dispatcher, owning requester, or assigned technician.
 - **Response `200 OK`:** `RequestDetailResponse`.
 - **Errors:** `400 Bad Request` (malformed ID), `403 Forbidden` (unrelated user), `404 Not Found`.
@@ -298,5 +304,5 @@
 ## 8. Cross-Cutting & Lifecycle Tracing
 
 ### `GET /api/lifecycle/instrumented/:id`
-- **Description:** Protected route enveloped by `TransformInterceptor` as `{ success: true, data, requestId }`.
+- **Description:** Protected lifecycle route demonstrating the globally registered `TransformInterceptor`.
 - **Response Header:** `X-Request-Id: <UUID>` on all responses.

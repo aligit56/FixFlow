@@ -9,11 +9,11 @@
 
 ## 1. Executive Summary
 
-| Total Assessed Requirements | PASS | PARTIAL | FAIL | NOT APPLICABLE | Total Marks |
+| Total Assessed Requirements | PASS | PARTIAL | PENDING | NOT APPLICABLE | Total Marks |
 |---|---|---|---|---|---|
-| **32 Criteria** | **32** | **0** | **0** | **0** | **100 / 100** |
+| **32 Criteria** | **31** | **0** | **1 pending** | **0** | **100 / 100** |
 
-All functional and non-functional requirements defined in the CS-301 Assignment 2 specification are fully satisfied and backed by verifiable automated tests and source implementations.
+All implementation requirements are supported by source and automated tests. Final ZIP packaging remains pending by request.
 
 ---
 
@@ -36,7 +36,7 @@ All functional and non-functional requirements defined in the CS-301 Assignment 
 |---|---|---|---|---|---|---|---|
 | **REQ-2.1** | Category management: Dispatcher creates, updates, and deactivates categories. Unique name, description, active flag. Seed at least 4 categories (Electrical, Plumbing, IT Support, Furniture). Authenticated users list active categories. | 5 | **PASS** | `categories.service.ts`, `categories.controller.ts` | `GET/POST/PATCH /api/categories` | `test/requests-and-categories.spec.ts` (Tests 1-9) | Soft-deactivation keeps historical integrity. |
 | **REQ-2.2** | Search and filters: Case-insensitive title search + optional category, status, priority filters applied together. Role-scoped before pagination (Requester: own; Tech: assigned; Dispatcher: all). | 6 | **PASS** | `requests.service.ts` (`findAll`) | `GET /api/requests` | `test/requests-and-categories.spec.ts` (Tests 17-26) | User scoping applied prior to counting totals. |
-| **REQ-2.3** | Pagination and details: `page` (default 1) & `limit` (default 10, max 50). Sort newest first (ID tiebreaker). Return items and totals. Details endpoint returns request, assignment, and status history. | 4 | **PASS** | `requests.service.ts` (`findOne`), `query-requests.dto.ts` | `GET /api/requests/:id` | `test/requests-and-categories.spec.ts` (Tests 22-29) | Returns populated Category and StatusHistory[]. |
+| **REQ-2.3** | Pagination and details: `page` (default 1) & `limit` (default 10, max 50). Sort newest first (ID tiebreaker). Return items and totals. Details endpoint returns request, assignment, and status history. | 4 | **PASS** | `requests.service.ts` (`findOne`), `query-requests.dto.ts` | `GET /api/requests/:id` | `test/dispatch-workflow.spec.ts` | Returns populated Category, AssignmentRecord[], and StatusHistory[]. |
 
 ---
 
@@ -77,7 +77,7 @@ All functional and non-functional requirements defined in the CS-301 Assignment 
 | Req ID | Requirement Description | Marks | Status | Relevant Source File | Relevant Endpoint | Test Evidence | Notes / Remaining Issues |
 |---|---|---|---|---|---|---|---|
 | **REQ-6.1** | Middleware: Generate request ID for each incoming request, attach to request, return in X-Request-Id header. Log method, path, final status, duration when response finishes. Never log passwords or tokens. | 3 | **PASS** | `request-logging.middleware.ts` | All routes | `test/lifecycle-and-security.spec.ts` (Tests 1-3) | Globally bound in `AppModule`. Header attached on all responses. |
-| **REQ-6.2** | Interceptor: Wrap successful JSON responses as `{ success: true, data, requestId }`. Preserve HTTP status code. Do not convert exceptions into success or double-wrap. Standard NestJS error responses. | 4 | **PASS** | `transform.interceptor.ts` | Instrumented route & controllers | `test/lifecycle-and-security.spec.ts` (Test 4) | Preserves 200/201, wraps data and propagates requestId. |
+| **REQ-6.2** | Interceptor: Wrap successful JSON responses as `{ success: true, data, requestId }`. Preserve HTTP status code. Do not convert exceptions into success or double-wrap. Standard NestJS error responses. | 4 | **PASS** | `app.module.ts`, `transform.interceptor.ts` | All successful endpoints | `test/app.spec.ts`, `test/lifecycle-and-security.spec.ts` | Registered globally through `APP_INTERCEPTOR`; preserves 200/201 and propagates requestId. |
 | **REQ-6.3** | Lifecycle evidence: Instrument one protected route and explain observed execution for success, auth failure (401), validation failure (400). Identify stages skipped after rejection. | 3 | **PASS** | `lifecycle.controller.ts` | `GET /api/lifecycle/instrumented/:id` | `test/lifecycle-and-security.spec.ts` (Test 5) | Pipeline order: Middleware -> Guard -> Pipe -> Controller -> Interceptor. |
 
 ---
@@ -86,7 +86,7 @@ All functional and non-functional requirements defined in the CS-301 Assignment 
 
 | Req ID | Requirement Description | Status | Verification Evidence |
 |---|---|---|---|
-| **SUB-1** | Single ZIP named RollNumber.zip excluding node_modules, dist, .env. | **PASS** | Scripted backup builder produces clean standalone ZIP. |
+| **SUB-1** | Single ZIP named RollNumber.zip excluding node_modules, dist, .env. | **PENDING** | Deferred by user; no ZIP created. |
 | **SUB-2** | Comprehensive README.md with run instructions, demo accounts, endpoint catalog, payloads. | **PASS** | Complete documentation present in project root. |
-| **SUB-3** | Standalone seed CLI command (`npm run seed`) and auto-seed on start. | **PASS** | `src/seed.ts` and `SeedService.onModuleInit()`. |
-| **SUB-4** | Acceptance scenarios verified under automated testing and live HTTP. | **PASS** | 163 passing automated tests covering all 11 required scenarios. |
+| **SUB-3** | Standalone seed CLI command (`npm run seed`) and auto-seed on start. | **PASS** | `src/seed.ts` and `SeedService.onModuleInit()`; includes representative workflow data. |
+| **SUB-4** | Acceptance scenarios verified under automated testing and live HTTP. | **PASS** | 165 passing Jest tests and 65 Postman requests with 100 passing assertions. |

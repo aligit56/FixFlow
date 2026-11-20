@@ -3,7 +3,7 @@
 // ============================================
 // Run with: npm run seed
 //
-// Populates demonstration accounts and categories
+// Populates demonstration accounts, categories, and service requests
 // in the FixFlow system.
 // ============================================
 
@@ -16,8 +16,10 @@ async function runSeed() {
   const seedService = app.get(SeedService);
 
   console.log('Seeding FixFlow demonstration data...');
-  await seedService.seed(true);
-  console.log('Demonstration accounts and categories seeded successfully.');
+  await seedService.seed(true, true);
+  console.log(
+    'Demonstration accounts, categories, and service requests seeded successfully.',
+  );
 
   await app.close();
 }

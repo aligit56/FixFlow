@@ -51,37 +51,37 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
       email: 'dispatcher@fixflow.com',
       password: 'Password123',
     });
-    dispatcherToken = dLog.body.accessToken;
+    dispatcherToken = dLog.body.data.accessToken;
 
     const r1Log = await request(server).post('/api/auth/login').send({
       email: 'requester1@fixflow.com',
       password: 'Password123',
     });
-    requester1Token = r1Log.body.accessToken;
+    requester1Token = r1Log.body.data.accessToken;
 
     const r2Log = await request(server).post('/api/auth/login').send({
       email: 'requester2@fixflow.com',
       password: 'Password123',
     });
-    requester2Token = r2Log.body.accessToken;
+    requester2Token = r2Log.body.data.accessToken;
 
     const t1Log = await request(server).post('/api/auth/login').send({
       email: 'tech1@fixflow.com',
       password: 'Password123',
     });
-    tech1Token = t1Log.body.accessToken;
+    tech1Token = t1Log.body.data.accessToken;
 
     const t2Log = await request(server).post('/api/auth/login').send({
       email: 'tech2@fixflow.com',
       password: 'Password123',
     });
-    tech2Token = t2Log.body.accessToken;
+    tech2Token = t2Log.body.data.accessToken;
 
     const t3Log = await request(server).post('/api/auth/login').send({
       email: 'tech3@fixflow.com',
       password: 'Password123',
     });
-    tech3Token = t3Log.body.accessToken;
+    tech3Token = t3Log.body.data.accessToken;
   }, 30000);
 
   afterAll(async () => {
@@ -105,7 +105,7 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         room: 'Lab 2',
         priority: RequestPriority.HIGH,
       });
-    return res.body.id;
+    return res.body.data.id;
   }
 
   // ==========================================
@@ -127,8 +127,19 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .send({ technicianId: 3 })
         .expect(200);
 
-      expect(res.body.status).toBe(RequestStatus.ASSIGNED);
-      expect(res.body.assignedTechnicianId).toBe(3);
+      expect(res.body.data.status).toBe(RequestStatus.ASSIGNED);
+      expect(res.body.data.assignedTechnicianId).toBe(3);
+
+      const details = await request(server)
+        .get(`/api/requests/${reqId}`)
+        .set('Authorization', `Bearer ${requester1Token}`)
+        .expect(200);
+      expect(details.body.data.assignments).toHaveLength(1);
+      expect(details.body.data.assignments[0]).toMatchObject({
+        requestId: reqId,
+        technicianId: 3,
+        assignedById: 6,
+      });
     });
 
     it('2. Requester cannot assign technician (403)', async () => {
@@ -282,7 +293,7 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
 
-      expect(res.body.status).toBe(RequestStatus.ASSIGNED);
+      expect(res.body.data.status).toBe(RequestStatus.ASSIGNED);
     });
 
     it('10. Unrelated technician cannot accept (403)', async () => {
@@ -299,8 +310,8 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .send({ reason: 'Tools not available today' })
         .expect(200);
 
-      expect(res.body.status).toBe(RequestStatus.OPEN);
-      expect(res.body.assignedTechnicianId).toBeNull();
+      expect(res.body.data.status).toBe(RequestStatus.OPEN);
+      expect(res.body.data.assignedTechnicianId).toBeNull();
     });
 
     it('12. Rejection releases technician capacity', async () => {
@@ -326,8 +337,8 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .expect(200);
 
-      expect(res.body.history.length).toBeGreaterThanOrEqual(3);
-      const rejectEvent = res.body.history[res.body.history.length - 1];
+      expect(res.body.data.history.length).toBeGreaterThanOrEqual(3);
+      const rejectEvent = res.body.data.history[res.body.data.history.length - 1];
       expect(rejectEvent.oldStatus).toBe(RequestStatus.ASSIGNED);
       expect(rejectEvent.newStatus).toBe(RequestStatus.OPEN);
       expect(rejectEvent.note).toContain('Emergency leave');
@@ -356,7 +367,7 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
 
-      expect(res.body.status).toBe(RequestStatus.IN_PROGRESS);
+      expect(res.body.data.status).toBe(RequestStatus.IN_PROGRESS);
     });
 
     it('15. Unrelated technician cannot start work (403)', async () => {
@@ -394,8 +405,8 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         })
         .expect(200);
 
-      expect(res.body.status).toBe(RequestStatus.RESOLVED);
-      expect(res.body.resolvedByTechnicianId).toBe(3);
+      expect(res.body.data.status).toBe(RequestStatus.RESOLVED);
+      expect(res.body.data.resolvedByTechnicianId).toBe(3);
     });
 
     it('18. Unrelated technician cannot resolve (403)', async () => {
@@ -447,7 +458,7 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.resolvedByTechnicianId).toBe(3);
+      expect(res.body.data.resolvedByTechnicianId).toBe(3);
     });
   });
 
@@ -481,7 +492,7 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(res.body.status).toBe(RequestStatus.CLOSED);
+      expect(res.body.data.status).toBe(RequestStatus.CLOSED);
     });
 
     it('22. Unrelated requester cannot close request (403)', async () => {
@@ -524,7 +535,7 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      const statuses = histRes.body.map((h: any) => h.newStatus);
+      const statuses = histRes.body.data.map((h: any) => h.newStatus);
       expect(statuses).toEqual([
         RequestStatus.OPEN,
         RequestStatus.ASSIGNED,
@@ -540,9 +551,9 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      for (let i = 1; i < histRes.body.length; i++) {
-        const prev = new Date(histRes.body[i - 1].createdAt).getTime();
-        const curr = new Date(histRes.body[i].createdAt).getTime();
+      for (let i = 1; i < histRes.body.data.length; i++) {
+        const prev = new Date(histRes.body.data[i - 1].createdAt).getTime();
+        const curr = new Date(histRes.body.data[i].createdAt).getTime();
         expect(curr).toBeGreaterThanOrEqual(prev);
       }
     });
@@ -563,8 +574,8 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         })
         .expect(200);
 
-      expect(res.body.status).toBe(RequestStatus.OPEN);
-      expect(res.body.assignedTechnicianId).toBeNull();
+      expect(res.body.data.status).toBe(RequestStatus.OPEN);
+      expect(res.body.data.assignedTechnicianId).toBeNull();
     });
 
     it('29. Previous technician blocked after reassignment', async () => {
@@ -641,8 +652,8 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(reqRes.body.status).toBe(RequestStatus.ASSIGNED);
-      expect(reqRes.body.history).toHaveLength(2);
+      expect(reqRes.body.data.status).toBe(RequestStatus.ASSIGNED);
+      expect(reqRes.body.data.history).toHaveLength(2);
     });
 
     it('32. Technician workload calculation is accurate across lifecycle', async () => {
@@ -719,8 +730,8 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
           priority: RequestPriority.MEDIUM,
         })
         .expect(201);
-      const id = createRes.body.id;
-      expect(createRes.body.status).toBe(RequestStatus.OPEN);
+      const id = createRes.body.data.id;
+      expect(createRes.body.data.status).toBe(RequestStatus.OPEN);
 
       // 2. Assign technician (Dispatcher)
       const assignRes = await request(server)
@@ -728,14 +739,14 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .send({ technicianId: 3 })
         .expect(200);
-      expect(assignRes.body.status).toBe(RequestStatus.ASSIGNED);
+      expect(assignRes.body.data.status).toBe(RequestStatus.ASSIGNED);
 
       // 3. Start work (Technician)
       const startRes = await request(server)
         .post(`/api/requests/${id}/start`)
         .set('Authorization', `Bearer ${tech1Token}`)
         .expect(200);
-      expect(startRes.body.status).toBe(RequestStatus.IN_PROGRESS);
+      expect(startRes.body.data.status).toBe(RequestStatus.IN_PROGRESS);
 
       // 4. Resolve work (Technician)
       const resolveRes = await request(server)
@@ -745,15 +756,15 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
           resolutionNote: 'Replaced bulb and aligned projector focus perfectly',
         })
         .expect(200);
-      expect(resolveRes.body.status).toBe(RequestStatus.RESOLVED);
-      expect(resolveRes.body.resolvedByTechnicianId).toBe(3);
+      expect(resolveRes.body.data.status).toBe(RequestStatus.RESOLVED);
+      expect(resolveRes.body.data.resolvedByTechnicianId).toBe(3);
 
       // 5. Close request (Requester)
       const closeRes = await request(server)
         .post(`/api/requests/${id}/close`)
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
-      expect(closeRes.body.status).toBe(RequestStatus.CLOSED);
+      expect(closeRes.body.data.status).toBe(RequestStatus.CLOSED);
 
       // 6. Verify audit history contains all 5 transitions
       const histRes = await request(server)
@@ -761,8 +772,8 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(200);
 
-      expect(histRes.body).toHaveLength(5);
-      expect(histRes.body[4].newStatus).toBe(RequestStatus.CLOSED);
+      expect(histRes.body.data).toHaveLength(5);
+      expect(histRes.body.data[4].newStatus).toBe(RequestStatus.CLOSED);
     });
   });
 });

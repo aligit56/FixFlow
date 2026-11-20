@@ -23,11 +23,11 @@
 ├─────────────────────────┼───────────────────┼──────────────────┤
 │              assertions │               100 │                0 │
 ├─────────────────────────┴───────────────────┴──────────────────┤
-│ total run duration: 9.1s                                       │
+│ total run duration: 6.9s                                       │
 ├────────────────────────────────────────────────────────────────┤
-│ total data received: 26.18kB (approx)                          │
+│ total data received: 30.53kB (approx)                          │
 ├────────────────────────────────────────────────────────────────┤
-│ average response time: 39ms [min: 5ms, max: 312ms, s.d.: 72ms] │
+│ average response time: 19ms [min: 3ms, max: 134ms, s.d.: 34ms] │
 └────────────────────────────────────────────────────────────────┘
 ```
 
@@ -35,7 +35,7 @@
 - **Total Assertions Run:** **100**
 - **Passed Assertions:** **100 (100%)**
 - **Failed Assertions:** **0 (0%)**
-- **Total Run Duration:** 9.1 seconds
+- **Total Run Duration:** 6.9 seconds
 
 ---
 

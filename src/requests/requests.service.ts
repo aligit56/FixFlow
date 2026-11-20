@@ -195,11 +195,13 @@ export class RequestsService {
 
     const category = this.store.findCategoryById(request.categoryId);
     const history = this.store.findStatusHistoryByRequestId(request.id);
+    const assignments = this.store.findAssignmentsByRequestId(request.id);
 
     return {
       ...request,
       category,
       history,
+      assignments,
     };
   }
 

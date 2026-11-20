@@ -82,13 +82,13 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
         })
         .expect(201);
 
-      expect(res.body).toHaveProperty('id');
-      expect(res.body.fullName).toBe('Alice Springs');
-      expect(res.body.email).toBe('alice@example.com');
-      expect(res.body.role).toBe(UserRole.REQUESTER);
-      expect(res.body.supportedCategoryIds).toEqual([]);
-      expect(res.body.passwordHash).toBeUndefined();
-      expect(res.body.password).toBeUndefined();
+      expect(res.body.data).toHaveProperty('id');
+      expect(res.body.data.fullName).toBe('Alice Springs');
+      expect(res.body.data.email).toBe('alice@example.com');
+      expect(res.body.data.role).toBe(UserRole.REQUESTER);
+      expect(res.body.data.supportedCategoryIds).toEqual([]);
+      expect(res.body.data.passwordHash).toBeUndefined();
+      expect(res.body.data.password).toBeUndefined();
     });
   });
 
@@ -238,11 +238,11 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
         })
         .expect(200);
 
-      expect(res.body).toHaveProperty('accessToken');
-      expect(typeof res.body.accessToken).toBe('string');
-      expect(res.body.user).toBeDefined();
-      expect(res.body.user.email).toBe('alice@example.com');
-      expect(res.body.user.passwordHash).toBeUndefined();
+      expect(res.body.data).toHaveProperty('accessToken');
+      expect(typeof res.body.data.accessToken).toBe('string');
+      expect(res.body.data.user).toBeDefined();
+      expect(res.body.data.user.email).toBe('alice@example.com');
+      expect(res.body.data.user.passwordHash).toBeUndefined();
     });
   });
 
@@ -322,16 +322,16 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
         })
         .expect(200);
 
-      const token = loginRes.body.accessToken;
+      const token = loginRes.body.data.accessToken;
 
       const profileRes = await request(server)
         .get('/api/auth/me')
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
-      expect(profileRes.body.email).toBe('requester1@fixflow.com');
-      expect(profileRes.body.role).toBe(UserRole.REQUESTER);
-      expect(profileRes.body.passwordHash).toBeUndefined();
+      expect(profileRes.body.data.email).toBe('requester1@fixflow.com');
+      expect(profileRes.body.data.role).toBe(UserRole.REQUESTER);
+      expect(profileRes.body.data.passwordHash).toBeUndefined();
     });
   });
 
@@ -348,7 +348,7 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
         })
         .expect(200);
 
-      const token = loginRes.body.accessToken;
+      const token = loginRes.body.data.accessToken;
 
       await request(server)
         .get('/api/test-role/dispatcher-only')
@@ -365,14 +365,14 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
         })
         .expect(200);
 
-      const token = loginRes.body.accessToken;
+      const token = loginRes.body.data.accessToken;
 
       const res = await request(server)
         .get('/api/test-role/dispatcher-only')
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
-      expect(res.body.message).toBe('Dispatcher access granted');
+      expect(res.body.data.message).toBe('Dispatcher access granted');
     });
   });
 
@@ -389,8 +389,8 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
         })
         .expect(200);
 
-      expect(res.body.user.role).toBe(UserRole.TECHNICIAN);
-      expect(res.body.user.supportedCategoryIds).toEqual([1, 3]);
+      expect(res.body.data.user.role).toBe(UserRole.TECHNICIAN);
+      expect(res.body.data.user.supportedCategoryIds).toEqual([1, 3]);
     });
   });
 
@@ -407,8 +407,8 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
         })
         .expect(200);
 
-      expect(res.body.user.role).toBe(UserRole.DISPATCHER);
-      expect(res.body.user.fullName).toBe('Campus Facilities Dispatcher');
+      expect(res.body.data.user.role).toBe(UserRole.DISPATCHER);
+      expect(res.body.data.user.fullName).toBe('Campus Facilities Dispatcher');
     });
   });
 
@@ -461,7 +461,7 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
           password: 'Password123',
         })
         .expect(201);
-      expect(reg.body.passwordHash).toBeUndefined();
+      expect(reg.body.data.passwordHash).toBeUndefined();
 
       // 2. Login check
       const log = await request(server)
@@ -471,14 +471,14 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
           password: 'Password123',
         })
         .expect(200);
-      expect(log.body.user.passwordHash).toBeUndefined();
+      expect(log.body.data.user.passwordHash).toBeUndefined();
 
       // 3. Me check
       const me = await request(server)
         .get('/api/auth/me')
-        .set('Authorization', `Bearer ${log.body.accessToken}`)
+        .set('Authorization', `Bearer ${log.body.data.accessToken}`)
         .expect(200);
-      expect(me.body.passwordHash).toBeUndefined();
+      expect(me.body.data.passwordHash).toBeUndefined();
     });
   });
 });
