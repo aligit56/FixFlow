@@ -6,7 +6,12 @@
 // discovers all imported modules.
 // ============================================
 
-import { Module, ValidationPipe } from '@nestjs/common';
+import {
+  Module,
+  ValidationPipe,
+  NestModule,
+  MiddlewareConsumer,
+} from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_PIPE } from '@nestjs/core';
 
@@ -18,6 +23,8 @@ import { UsersModule } from './users';
 import { CategoriesModule } from './categories';
 import { RequestsModule } from './requests';
 import { ReportsModule } from './reports';
+import { LifecycleModule } from './lifecycle';
+import { RequestLoggingMiddleware } from './shared/middleware/request-logging.middleware';
 
 @Module({
   imports: [
@@ -31,12 +38,13 @@ import { ReportsModule } from './reports';
     StorageModule,
     HealthModule,
 
-    // Feature modules (stubs in Phase 1)
+    // Feature modules
     AuthModule,
     UsersModule,
     CategoriesModule,
     RequestsModule,
     ReportsModule,
+    LifecycleModule,
   ],
   providers: [
     // Global validation pipe — validates all incoming DTOs
@@ -50,4 +58,9 @@ import { ReportsModule } from './reports';
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    // Apply request ID and logging middleware globally
+    consumer.apply(RequestLoggingMiddleware).forRoutes('*');
+  }
+}

@@ -62,7 +62,7 @@ npm run build
 # Start production server
 npm run start:prod
 
-# Run all automated tests (148 tests)
+# Run all automated tests (163 tests)
 npm test
 
 # Run tests with code coverage
@@ -644,6 +644,61 @@ $request = Invoke-RestMethod -Uri "http://localhost:3000/api/requests" `
 
 ---
 
+## Request Tracing, Middleware & Response Interceptor (Phase 6)
+
+### 1. Request Logging & Tracking Middleware
+- **Middleware:** `RequestLoggingMiddleware` (`src/shared/middleware/request-logging.middleware.ts`)
+- **Behavior:**
+  - Evaluates every incoming request globally.
+  - Automatically generates a unique UUID `requestId` (or propagates an incoming `X-Request-Id` header).
+  - Injects `requestId` into the request context and sets the response header:
+    ```http
+    X-Request-Id: 3d50df5b-6f8e-4a6c-9a4f-019d08e5c3e7
+    ```
+  - Upon response finish (`res.on('finish')`), logs the request execution:
+    ```text
+    [HTTP] [POST] /api/requests 201 - 12ms [Request-ID: 3d50df5b-6f8e-4a6c-9a4f-019d08e5c3e7]
+    ```
+  - **Privacy Guard:** Never logs sensitive credentials, password strings, authorization headers, or token values. Captures both successful responses (200, 201) and rejected requests (400, 401, 403, 404, 409).
+
+### 2. Response Transformation Interceptor
+- **Interceptor:** `TransformInterceptor` (`src/shared/interceptors/transform.interceptor.ts`)
+- **Behavior:**
+  - Envelopes successful JSON responses into the assignment-defined contract:
+    ```json
+    {
+      "success": true,
+      "data": { ... },
+      "requestId": "3d50df5b-6f8e-4a6c-9a4f-019d08e5c3e7"
+    }
+    ```
+  - Preserves underlying HTTP status codes (e.g. 200, 201).
+  - Guarantees zero double-wrapping.
+  - Does NOT convert HTTP errors or exceptions into success responses (errors cleanly return standard NestJS HTTP status bodies).
+
+### 3. Lifecycle Evidence & Pipeline Execution
+An instrumented protected route is provided at:
+```http
+GET /api/lifecycle/instrumented/:id
+```
+Bound with:
+1. `RequestLoggingMiddleware` (global)
+2. `JwtAuthGuard` (controller level)
+3. `RolesGuard` (`@Roles(...)`)
+4. `ParseIntPipe` (parameter level on `:id`)
+5. `@UseInterceptors(TransformInterceptor)`
+6. `LifecycleController` handler
+
+**Pipeline Execution Order and Early-Exit Behavior:**
+- **Success Case (200 OK):**
+  `Middleware (assigns reqId) -> JwtAuthGuard (validates JWT) -> RolesGuard (matches role) -> ParseIntPipe (parses numeric ID) -> Controller (fetches data) -> TransformInterceptor (wraps { success: true, data, requestId }) -> Middleware finish log`.
+- **Authentication Failure (401 Unauthorized):**
+  Missing or invalid JWT token is caught by `JwtAuthGuard`. Request exits immediately with HTTP 401; `RolesGuard`, `ParseIntPipe`, Controller, and `TransformInterceptor` are **skipped**. Middleware finish log records `401`.
+- **Validation Failure (400 Bad Request):**
+  Passing a non-integer parameter (e.g., `/api/lifecycle/instrumented/abc`) passes authentication but is caught by `ParseIntPipe`. Request exits immediately with HTTP 400; Controller and `TransformInterceptor` are **skipped**. Middleware finish log records `400`.
+
+---
+
 ## HTTP Status Codes & Error Behavior
 
 | HTTP Code | Condition |
@@ -696,6 +751,10 @@ FixFlow/
 │   │   ├── health.controller.ts   # GET /api/health -> { "status": "ok" }
 │   │   ├── health.module.ts
 │   │   └── index.ts
+│   ├── lifecycle/                 # Request Lifecycle & Interceptor Module (Phase 6)
+│   │   ├── lifecycle.controller.ts # GET /api/lifecycle/instrumented/:id
+│   │   ├── lifecycle.module.ts
+│   │   └── index.ts
 │   ├── reports/                   # Dashboard & reporting module (Phase 5)
 │   │   ├── reports.controller.ts  # /api/reports (requester, technician, dispatcher)
 │   │   ├── dashboard.controller.ts # GET /api/dashboard (role-dispatched)
@@ -718,9 +777,11 @@ FixFlow/
 │   │   │   ├── reject-assignment.dto.ts # Phase 4: optional rejection reason
 │   │   │   └── submit-feedback.dto.ts   # Phase 5: rating 1-5 & optional comment
 │   │   └── index.ts
-│   ├── shared/                    # Domain models, enums, utilities
+│   ├── shared/                    # Domain models, enums, utilities, middleware
 │   │   ├── enums/                 # UserRole, RequestStatus, RequestPriority
 │   │   ├── models/                # User, SafeUser, Category, ServiceRequest, Feedback
+│   │   ├── middleware/            # RequestLoggingMiddleware (X-Request-Id & sanitization)
+│   │   ├── interceptors/          # TransformInterceptor ({ success, data, requestId })
 │   │   ├── utils/
 │   │   │   └── user.util.ts       # sanitizeUser() helper
 │   │   └── index.ts
@@ -735,12 +796,18 @@ FixFlow/
 │       ├── seed.service.ts        # Automated demonstration account seeder
 │       ├── users.module.ts
 │       └── index.ts
+├── docs/                          # Comprehensive assignment audit & documentation (Phase 6)
+│   ├── requirements-audit.md      # Line-by-line 100-mark rubric audit (32/32 PASS)
+│   ├── api-inventory.md           # Complete catalog of all endpoints, DTOs & status codes
+│   ├── security-audit.md          # RBAC, ownership, JWT, sanitization & npm audit report
+│   └── test-summary.md            # Execution breakdown of all 163 automated tests
 ├── test/
 │   ├── app.spec.ts                # Phase 1 tests (22 tests)
 │   ├── auth.spec.ts               # Phase 2 tests (24 tests covering 16 scenarios)
 │   ├── requests-and-categories.spec.ts # Phase 3 tests (32 tests covering 32 scenarios)
 │   ├── dispatch-workflow.spec.ts  # Phase 4 tests (35 tests covering dispatch & lifecycle)
-│   └── feedback-and-dashboards.spec.ts # Phase 5 tests (35 tests covering feedback & reports)
+│   ├── feedback-and-dashboards.spec.ts # Phase 5 tests (35 tests covering feedback & reports)
+│   └── lifecycle-and-security.spec.ts  # Phase 6 tests (15 tests covering middleware & scenarios)
 ├── .env                           # Environment settings (git-ignored)
 ├── .env.example                   # Environment template
 ├── .gitignore                     # Git ignore rules
@@ -760,6 +827,6 @@ FixFlow/
 - [x] **Phase 3: Service Catalog & Service Request CRUD** (Completed)
 - [x] **Phase 4: Dispatch Workflow & Technician Assignment** (Completed)
 - [x] **Phase 5: Feedback, Ratings, Dashboards & Technician Metrics** (Completed)
-- [ ] **Phase 6: Request Lifecycle Tracing & Logging Middleware** (Upcoming)
-- [ ] **Phase 7: Response Transformation Interceptor & Lifecycle Evidence** (Upcoming)
+- [x] **Phase 6: Complete Assignment Audit, Security Hardening & Integration Testing** (Completed)
+- [ ] **Phase 7: Request Lifecycle Evidence & Viva Demonstration Package** (Upcoming)
 - [ ] **Phase 8: Postman Collection, Verification & Final Submission Package** (Upcoming)
