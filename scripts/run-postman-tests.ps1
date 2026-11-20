@@ -6,7 +6,8 @@
 # the server process cleanly upon completion.
 # ============================================
 
-$proc = Start-Process -FilePath 'node' -ArgumentList 'dist/src/main.js' -PassThru
+$mainScript = if (Test-Path 'dist/main.js') { 'dist/main.js' } else { 'dist/src/main.js' }
+$proc = Start-Process -FilePath 'node' -ArgumentList $mainScript -PassThru
 
 Write-Host "Waiting for FixFlow API to initialize on http://localhost:3000/api..."
 $started = $false
