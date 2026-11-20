@@ -22,6 +22,27 @@ export interface User {
 }
 
 /**
+ * A sanitized user profile without sensitive fields (passwordHash).
+ */
+export interface SafeUser {
+  id: number;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  supportedCategoryIds: number[];
+  createdAt: Date;
+}
+
+/**
+ * The payload embedded in signed JWT tokens.
+ */
+export interface JwtPayload {
+  sub: number;
+  email: string;
+  role: UserRole;
+}
+
+/**
  * A maintenance service category (e.g., Electrical, Plumbing).
  */
 export interface Category {

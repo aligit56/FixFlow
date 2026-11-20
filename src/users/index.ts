@@ -1,1 +1,3 @@
-export { UsersModule } from './users.module';
+export * from './users.module';
+export * from './users.service';
+export * from './seed.service';

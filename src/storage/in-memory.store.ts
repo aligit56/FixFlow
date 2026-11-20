@@ -34,8 +34,40 @@ function deepClone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
 }
 
+/**
+ * An asynchronous mutex that serializes async transactional operations.
+ */
+class AsyncMutex {
+  private queue: Array<() => void> = [];
+  private locked = false;
+
+  async acquire(): Promise<() => void> {
+    if (!this.locked) {
+      this.locked = true;
+      return () => this.release();
+    }
+
+    return new Promise<() => void>((resolve) => {
+      this.queue.push(() => {
+        this.locked = true;
+        resolve(() => this.release());
+      });
+    });
+  }
+
+  private release(): void {
+    if (this.queue.length > 0) {
+      const next = this.queue.shift()!;
+      next();
+    } else {
+      this.locked = false;
+    }
+  }
+}
+
 @Injectable()
 export class InMemoryStore implements IFixFlowStore {
+  private readonly mutex = new AsyncMutex();
   // ---- Internal storage arrays ----
   private users: User[] = [];
   private categories: Category[] = [];
@@ -289,6 +321,21 @@ export class InMemoryStore implements IFixFlowStore {
         store.transactionActive = false;
       },
     };
+  }
+
+  async runInTransaction<T>(fn: () => Promise<T> | T): Promise<T> {
+    const release = await this.mutex.acquire();
+    const tx = this.beginTransaction();
+    try {
+      const result = await fn();
+      tx.commit();
+      return result;
+    } catch (err) {
+      tx.rollback();
+      throw err;
+    } finally {
+      release();
+    }
   }
 
   // ========== Utility ==========

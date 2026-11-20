@@ -3,17 +3,26 @@
 // ============================================
 // Run with: npm run seed
 //
-// This will be expanded in later phases to
-// populate demonstration accounts and data.
-// For now it just prints a placeholder message.
+// Populates demonstration accounts and categories
+// in the FixFlow system.
 // ============================================
 
-console.log('FixFlow Seed Script');
-console.log('====================');
-console.log('Phase 1: No seed data to load yet.');
-console.log('This will be expanded in later phases to create:');
-console.log('  - 2 requester accounts');
-console.log('  - 3 technician accounts');
-console.log('  - 1 dispatcher account');
-console.log('  - 4 categories (Electrical, Plumbing, IT Support, Furniture)');
-console.log('  - Representative service requests');
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+import { SeedService } from './users/seed.service';
+
+async function runSeed() {
+  const app = await NestFactory.createApplicationContext(AppModule);
+  const seedService = app.get(SeedService);
+
+  console.log('Seeding FixFlow demonstration data...');
+  await seedService.seed(true);
+  console.log('Demonstration accounts and categories seeded successfully.');
+
+  await app.close();
+}
+
+runSeed().catch((err) => {
+  console.error('Seeding failed:', err);
+  process.exit(1);
+});

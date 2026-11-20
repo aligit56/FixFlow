@@ -85,6 +85,13 @@ export interface IFixFlowStore {
    */
   beginTransaction(): ITransaction;
 
+  /**
+   * Executes an async operation atomically inside a transaction with
+   * concurrency queueing. Automatically commits on success and rolls
+   * back on error.
+   */
+  runInTransaction<T>(fn: () => Promise<T> | T): Promise<T>;
+
   // ---- Utility ----
   /** Wipe all data and reset ID counters. Used by seed command. */
   clear(): void;

@@ -2,189 +2,300 @@
 
 ## Assignment Overview
 
-FixFlow is a backend API for managing campus maintenance requests at Air University Islamabad. Built for **CS-301 Full Stack Web Development (Fall 2026) — Assignment 2**.
+FixFlow is a backend REST API for managing campus maintenance requests at Air University Islamabad. Built for **CS-301 Full Stack Web Development (Fall 2026) — Assignment 2**.
 
-Campus members submit maintenance requests (broken projector, leaking pipe, etc.), a dispatcher assigns suitable technicians, technicians perform repairs and log progress, and the requester confirms completion and submits feedback.
+Campus members submit service requests (broken projector, leaking pipe, electrical faults), a dispatcher assigns suitable technicians according to supported categories and workload capacity, technicians record progress and resolution notes, and the requester confirms completion and submits feedback.
 
 ## Technology Stack
 
 | Technology | Purpose |
 |------------|---------|
-| **NestJS 12** | Backend framework |
-| **TypeScript** | Type-safe language |
+| **NestJS 11 LTS** | Backend modular framework |
+| **TypeScript 5.7** | Type-safe language |
 | **Node.js 24 LTS** | JavaScript runtime |
-| **class-validator** | DTO validation |
-| **class-transformer** | Payload transformation |
-| **bcrypt** | Password hashing (future phases) |
-| **JWT (@nestjs/jwt)** | Authentication tokens (future phases) |
-| **Jest + Supertest** | Automated testing |
-| **In-Memory Store** | Data storage (custom injection token) |
+| **Passport & JWT** | Bearer token authentication & route protection |
+| **bcrypt** | Secure salt-and-hash password storage |
+| **class-validator** | DTO input validation & constraints |
+| **class-transformer** | Payload transformation & email normalization |
+| **Jest + Supertest** | Automated unit, integration, and E2E testing |
+| **In-Memory Store** | Custom token-injected data store (`FIXFLOW_STORE`) |
 
 ## Prerequisites
 
 - **Node.js** ≥ 20 (tested with v24.19.0)
 - **npm** ≥ 10 (tested with v11.17.0)
-- **Git** (optional, for version control)
+- **Git** (version control)
 
-## Installation
+## Installation & Setup
 
-```bash
-# Clone or navigate to the project
-cd c:\Users\Ali\Desktop\FixFlow
+```powershell
+# Navigate to the project folder
+cd C:\Users\Ali\Desktop\FixFlow
 
 # Install dependencies
 npm install
 
-# Copy environment file
+# Copy environment template
 copy .env.example .env
 ```
 
-## Commands
+### Environment Configuration (`.env`)
 
-```bash
-# Start development server (auto-reload)
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `PORT` | HTTP port the server listens on | `3000` |
+| `NODE_ENV` | Environment mode | `development` |
+| `JWT_SECRET` | Secret key used to sign JWT access tokens | `fixflow-dev-secret-key-2026` |
+| `JWT_EXPIRY` | Token lifespan | `1h` |
+| `DEMO_PASSWORD` | Default password for seeded accounts | `Password123` |
+| `AUTO_SEED` | Auto-seed categories & users on server start | `true` |
+
+## Running the Application
+
+```powershell
+# Start development server with hot-reload
 npm run start:dev
 
-# Build for production
+# Build production bundle
 npm run build
 
 # Start production server
 npm run start:prod
 
-# Run tests
+# Run all automated tests (46 tests)
 npm test
 
-# Run tests with coverage
+# Run tests with code coverage
 npm run test:cov
 
-# Run seed script
+# Run standalone seed script
 npm run seed
 ```
 
-## API Endpoints
+## User Roles & Permissions
 
-### Phase 1
+FixFlow defines three system roles:
 
-| Method | Route | Description |
-|--------|-------|-------------|
-| `GET` | `/api/health` | Health check — returns `{ "status": "ok" }` |
+1. **`REQUESTER`**:
+   - Campus members who submit maintenance complaints.
+   - Can register publicly (`POST /api/auth/register`).
+   - Can view and manage their own requests, confirm completion, or reopen with reasons.
+2. **`TECHNICIAN`**:
+   - Maintenance staff who perform physical repairs.
+   - Associated with specific supported categories (e.g. Electrical, Plumbing).
+   - Can start work (`IN_PROGRESS`) and complete work with resolution notes (`RESOLVED`).
+   - Created only through seed data (public registration forbidden).
+3. **`DISPATCHER`**:
+   - Facilities administrators.
+   - Manage categories, assign eligible technicians to requests, and view system analytics.
+   - Created only through seed data (public registration forbidden).
 
-### Planned (Future Phases)
+## Demonstration Accounts
 
-| Method | Route | Description |
-|--------|-------|-------------|
-| `POST` | `/api/auth/register` | Register a new requester |
-| `POST` | `/api/auth/login` | Login and receive JWT |
-| `GET` | `/api/categories` | List active categories |
-| `POST` | `/api/categories` | Create category (dispatcher) |
-| `PATCH` | `/api/categories/:id` | Update category (dispatcher) |
-| `POST` | `/api/requests` | Create service request |
-| `GET` | `/api/requests` | List requests (scoped) |
-| `GET` | `/api/requests/:id` | Request details (scoped) |
-| `PATCH` | `/api/requests/:id` | Edit OPEN request |
-| `POST` | `/api/requests/:id/cancel` | Cancel OPEN request |
-| `POST` | `/api/requests/:id/assign` | Assign technician (dispatcher) |
-| `POST` | `/api/requests/:id/start` | Start work (technician) |
-| `POST` | `/api/requests/:id/resolve` | Complete work (technician) |
-| `POST` | `/api/requests/:id/close` | Confirm completion (requester) |
-| `POST` | `/api/requests/:id/reopen` | Reopen request (requester) |
-| `POST` | `/api/requests/:id/feedback` | Submit feedback (requester) |
-| `GET` | `/api/dashboard` | Role-specific dashboard |
+When the server starts with `AUTO_SEED=true`, the following demo accounts are immediately available in memory:
+
+> **Default Password for all seeded accounts:** `Password123`
+
+| Name | Role | Email | Supported Categories |
+|------|------|-------|----------------------|
+| **Requester One** | `REQUESTER` | `requester1@fixflow.com` | N/A |
+| **Requester Two** | `REQUESTER` | `requester2@fixflow.com` | N/A |
+| **Tech Electrical & IT** | `TECHNICIAN` | `tech1@fixflow.com` | `1` (Electrical), `3` (IT Support) |
+| **Tech Plumbing & Furniture** | `TECHNICIAN` | `tech2@fixflow.com` | `2` (Plumbing), `4` (Furniture) |
+| **Tech Electrical & Plumbing** | `TECHNICIAN` | `tech3@fixflow.com` | `1` (Electrical), `2` (Plumbing) |
+| **Campus Facilities Dispatcher** | `DISPATCHER` | `dispatcher@fixflow.com` | System-wide access |
+
+### Seeded Categories
+
+| ID | Name | Description | Active |
+|----|------|-------------|--------|
+| `1` | Electrical | Electrical wiring, switches, lighting, and power outlets | `true` |
+| `2` | Plumbing | Water pipes, drainage, washrooms, and leakage repairs | `true` |
+| `3` | IT Support | Campus networks, projectors, WiFi, and lab workstations | `true` |
+| `4` | Furniture | Desks, chairs, whiteboards, and door/window fittings | `true` |
+
+---
+
+## Authentication Endpoints & PowerShell Examples
+
+### 1. Register a Requester
+- **Route:** `POST /api/auth/register`
+- **Access:** Public
+- **Status Code:** `201 Created` (or `409 Conflict` if duplicate, `400 Bad Request` if invalid)
+- **Rules:**
+  - `fullName`: 3–80 characters (trimmed, whitespace-only rejected).
+  - `email`: Valid format, automatically trimmed and lowercased.
+  - `password`: 8–72 characters, must contain at least one letter and one digit.
+  - Always assigns `REQUESTER` role. Any attempt to pass `role`, `id`, or other properties is rejected with `400`.
+
+**PowerShell Example:**
+```powershell
+$body = @{
+    fullName = "Hamza Khan"
+    email = "hamza@students.au.edu.pk"
+    password = "Password123"
+} | ConvertTo-Json
+
+Invoke-RestMethod -Uri "http://localhost:3000/api/auth/register" `
+    -Method Post `
+    -Body $body `
+    -ContentType "application/json"
+```
+
+**Response (201 Created):**
+```json
+{
+  "id": 7,
+  "fullName": "Hamza Khan",
+  "email": "hamza@students.au.edu.pk",
+  "role": "REQUESTER",
+  "supportedCategoryIds": [],
+  "createdAt": "2026-11-20T18:42:25.000Z"
+}
+```
+
+---
+
+### 2. User Login
+- **Route:** `POST /api/auth/login`
+- **Access:** Public
+- **Status Code:** `200 OK` (or `401 Unauthorized` for invalid credentials)
+
+**PowerShell Example:**
+```powershell
+$credentials = @{
+    email = "dispatcher@fixflow.com"
+    password = "Password123"
+} | ConvertTo-Json
+
+$loginResponse = Invoke-RestMethod -Uri "http://localhost:3000/api/auth/login" `
+    -Method Post `
+    -Body $credentials `
+    -ContentType "application/json"
+
+$token = $loginResponse.accessToken
+Write-Host "JWT Token received: $token"
+```
+
+**Response (200 OK):**
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": 6,
+    "fullName": "Campus Facilities Dispatcher",
+    "email": "dispatcher@fixflow.com",
+    "role": "DISPATCHER",
+    "supportedCategoryIds": [],
+    "createdAt": "2026-11-20T18:42:04.000Z"
+  }
+}
+```
+
+---
+
+### 3. Get Current User Profile
+- **Route:** `GET /api/auth/me`
+- **Access:** Authenticated (Requires Bearer JWT)
+- **Status Code:** `200 OK` (or `401 Unauthorized` if token missing/expired)
+
+**PowerShell Example:**
+```powershell
+$headers = @{
+    Authorization = "Bearer $token"
+}
+
+Invoke-RestMethod -Uri "http://localhost:3000/api/auth/me" `
+    -Method Get `
+    -Headers $headers
+```
+
+**Response (200 OK):**
+```json
+{
+  "id": 6,
+  "fullName": "Campus Facilities Dispatcher",
+  "email": "dispatcher@fixflow.com",
+  "role": "DISPATCHER",
+  "supportedCategoryIds": [],
+  "createdAt": "2026-11-20T18:42:04.000Z"
+}
+```
+
+---
 
 ## Project Structure
 
 ```
 FixFlow/
 ├── src/
-│   ├── auth/                  # Authentication module (Phase 2)
-│   │   ├── auth.module.ts
+│   ├── app.module.ts              # Root NestJS module
+│   ├── main.ts                    # Application bootstrap
+│   ├── seed.ts                    # Standalone seed CLI script
+│   ├── auth/                      # Authentication & Authorization (Phase 2)
+│   │   ├── auth.controller.ts     # /api/auth endpoints (register, login, me)
+│   │   ├── auth.service.ts        # Registration, login, JWT issuance, bcrypt
+│   │   ├── auth.module.ts         # Passport & JwtModule configuration
+│   │   ├── authorization.service.ts # Reusable ownership & access assertion
+│   │   ├── decorators/
+│   │   │   ├── roles.decorator.ts # @Roles() metadata decorator
+│   │   │   └── current-user.decorator.ts # @CurrentUser() param decorator
+│   │   ├── dto/
+│   │   │   ├── register.dto.ts    # Validates registration body & password rules
+│   │   │   ├── login.dto.ts       # Validates login credentials
+│   │   │   └── auth-response.dto.ts
+│   │   ├── guards/
+│   │   │   ├── jwt-auth.guard.ts  # JWT validation guard (401 on failure)
+│   │   │   └── roles.guard.ts     # Role checking guard (403 on forbidden)
+│   │   ├── strategies/
+│   │   │   └── jwt.strategy.ts    # Passport JWT strategy verifying sub & signature
 │   │   └── index.ts
-│   ├── categories/            # Category management module (Phase 3)
-│   │   ├── categories.module.ts
-│   │   └── index.ts
-│   ├── health/                # Health check endpoint
-│   │   ├── health.controller.ts
+│   ├── categories/                # Category module (Phase 3)
+│   ├── health/                    # Diagnostic health endpoint
+│   │   ├── health.controller.ts   # GET /api/health -> { "status": "ok" }
 │   │   ├── health.module.ts
 │   │   └── index.ts
-│   ├── reports/               # Dashboard & reports module (Phase 6)
-│   │   ├── reports.module.ts
+│   ├── reports/                   # Dashboard & reporting module (Phase 6)
+│   ├── requests/                  # Maintenance requests module (Phases 4-5)
+│   ├── shared/                    # Domain models, enums, utilities
+│   │   ├── enums/                 # UserRole, RequestStatus, RequestPriority
+│   │   ├── models/                # User, SafeUser, Category, ServiceRequest, etc.
+│   │   ├── utils/
+│   │   │   └── user.util.ts       # sanitizeUser() helper
 │   │   └── index.ts
-│   ├── requests/              # Service request module (Phase 4-5)
-│   │   ├── requests.module.ts
+│   ├── storage/                   # In-memory storage & transaction engine
+│   │   ├── in-memory.store.ts     # InMemoryStore with transactions & AsyncMutex
+│   │   ├── storage.module.ts      # @Global() module providing FIXFLOW_STORE
+│   │   ├── store.interface.ts     # IFixFlowStore & ITransaction contracts
+│   │   ├── store.token.ts         # FIXFLOW_STORE injection token constant
 │   │   └── index.ts
-│   ├── shared/                # Shared types and utilities
-│   │   ├── enums/
-│   │   │   └── index.ts       # UserRole, RequestStatus, RequestPriority
-│   │   ├── models/
-│   │   │   └── index.ts       # User, Category, ServiceRequest, etc.
-│   │   └── index.ts
-│   ├── storage/               # Storage layer (FIXFLOW_STORE)
-│   │   ├── in-memory.store.ts # In-memory implementation
-│   │   ├── storage.module.ts  # Module registration
-│   │   ├── store.interface.ts # Typed storage contract
-│   │   ├── store.token.ts     # FIXFLOW_STORE injection token
-│   │   └── index.ts
-│   ├── users/                 # User management module (Phase 2)
-│   │   ├── users.module.ts
-│   │   └── index.ts
-│   ├── app.module.ts          # Root application module
-│   ├── main.ts                # Application bootstrap
-│   └── seed.ts                # Database seed script
+│   └── users/                     # Users module & seeding
+│       ├── users.service.ts       # User lookup & query helpers
+│       ├── seed.service.ts        # Automated demonstration account seeder
+│       ├── users.module.ts
+│       └── index.ts
 ├── test/
-│   └── app.spec.ts            # Phase 1 tests
-├── .env                       # Environment variables (not committed)
-├── .env.example               # Environment template
-├── .gitignore                 # Git ignore rules
-├── jest.config.ts             # Jest configuration
-├── nest-cli.json              # NestJS CLI configuration
-├── package.json               # Dependencies and scripts
-├── tsconfig.json              # TypeScript configuration
-├── tsconfig.build.json        # Build-specific TS config
-└── README.md                  # This file
+│   ├── app.spec.ts                # Phase 1 tests (22 tests)
+│   └── auth.spec.ts               # Phase 2 tests (24 tests covering 16 scenarios)
+├── .env                           # Environment settings (git-ignored)
+├── .env.example                   # Environment template
+├── .gitignore                     # Git ignore rules
+├── jest.config.js                 # Jest testing configuration
+├── nest-cli.json                  # Nest CLI configuration
+├── package.json                   # Dependencies and npm scripts
+├── tsconfig.json                  # TypeScript compiler settings
+└── README.md                      # Complete system documentation
 ```
 
-## Phase 1 Implementation Summary
+---
 
-Phase 1 establishes the project foundation:
+## Phase Implementation Status
 
-1. **NestJS application** with global `/api` prefix
-2. **Health endpoint** at `GET /api/health`
-3. **Six modules**: AuthModule, UsersModule, CategoriesModule, RequestsModule, ReportsModule, StorageModule
-4. **Domain enums**: UserRole, RequestStatus, RequestPriority
-5. **Data models**: User, Category, ServiceRequest, StatusHistory, Feedback, AssignmentRecord
-6. **FIXFLOW_STORE**: Custom injection token with typed interface and in-memory implementation
-7. **Transaction support**: Atomic operations with commit/rollback
-8. **Snapshot isolation**: All reads return deep copies
-9. **Global ValidationPipe**: transform, whitelist, forbidNonWhitelisted
-10. **Automated tests**: 20+ tests covering bootstrap, storage, transactions, and replaceability
-
-## Demonstration Accounts (Future Phases)
-
-Will be created via `npm run seed`:
-
-| Role | Email | Password |
-|------|-------|----------|
-| Dispatcher | dispatcher@fixflow.com | (seeded) |
-| Technician 1 | tech1@fixflow.com | (seeded) |
-| Technician 2 | tech2@fixflow.com | (seeded) |
-| Technician 3 | tech3@fixflow.com | (seeded) |
-| Requester 1 | requester1@fixflow.com | (seeded) |
-| Requester 2 | requester2@fixflow.com | (seeded) |
-
-## Storage Limitation
-
-> ⚠️ FixFlow uses **in-memory storage**. All data is lost when the application restarts. Use `npm run seed` to repopulate demonstration data after each restart.
-
-## Known Limitations
-
-- No persistent database — data lives only in memory
-- No authentication or authorization yet (Phase 2)
-- No business workflows yet (Phases 3-7)
-- Concurrency protection is single-process only (no clustering)
-
-## Tested With
-
-- Node.js v24.19.0
-- npm v11.17.0
-- NestJS 12
-- Windows 11
+- [x] **Phase 1: Project Setup, Architecture & In-Memory Storage** (Completed)
+- [x] **Phase 2: Authentication & Role-Based Access Control** (Completed)
+- [ ] **Phase 3: Service Catalog & Category Management** (Upcoming)
+- [ ] **Phase 4: Service Request Creation & Scoped Discovery** (Upcoming)
+- [ ] **Phase 5: Dispatch Workflow & Repair Lifecycle** (Upcoming)
+- [ ] **Phase 6: Dashboards, Operational Metrics & Feedback** (Upcoming)
+- [ ] **Phase 7: Request Lifecycle Tracing & Logging** (Upcoming)
+- [ ] **Phase 8: Postman Collection, Verification & Final Submission Package** (Upcoming)
