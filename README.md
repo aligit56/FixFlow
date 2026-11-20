@@ -1,5 +1,10 @@
 # FixFlow — Campus Maintenance and Service Dispatch System
 
+**Course:** CS-301 Full Stack Web Development (Fall 2026) — Assignment 2  
+**Institution:** Air University Islamabad, Department of Computer Science  
+**Student Roll Number:** 241896  
+**Project:** FixFlow (NestJS 11 LTS + TypeScript 5.7 REST API)
+
 ## Assignment Overview
 
 FixFlow is a backend REST API for managing campus maintenance requests at Air University Islamabad. Built for **CS-301 Full Stack Web Development (Fall 2026) — Assignment 2**.
