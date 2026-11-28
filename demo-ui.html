@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FixFlow — Live API Visualizer & Demo UI</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    header {
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 17px; color: var(--accent); }
+    .pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .pill.ok { color: var(--green); border-color: rgba(34, 197, 94, 0.4); }
+    .pill.err { color: var(--red); border-color: rgba(239, 68, 68, 0.4); }
+    .role-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    button {
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: opacity .15s;
+    }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: var(--panel); border-color: var(--border); color: var(--text); }
+    button.green { background: #15803d; }
+    button.amber { background: #b45309; }
+    button.red { background: #b91c1c; }
+    button.purple { background: #7e22ce; }
+    button.sm { padding: 4px 8px; font-size: 11px; }
+    button.active-role { outline: 2px solid var(--accent); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 320px 1fr 400px;
+      gap: 14px;
+      padding: 14px;
+      max-width: 1650px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1200px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      color: var(--accent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    label { display: block; font-size: 11px; color: var(--muted); margin: 8px 0 3px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 12px;
+      font-family: inherit;
+    }
+    textarea { resize: vertical; min-height: 54px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .req-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .req-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .req-title { font-weight: 700; font-size: 14px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+    .badge {
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #334155;
+    }
+    .status-OPEN { background: #1d4ed8; }
+    .status-ASSIGNED { background: #7e22ce; }
+    .status-IN_PROGRESS { background: #b45309; }
+    .status-RESOLVED { background: #0f766e; }
+    .status-CLOSED { background: #15803d; }
+    .status-CANCELLED { background: #991b1b; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+    .actions select { width: auto; padding: 4px 6px; font-size: 11px; }
+    pre {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      overflow-x: auto;
+      font-size: 11px;
+      max-height: 360px;
+      margin: 6px 0 0;
+      color: #cbd5e1;
+    }
+    .meta-line { font-size: 11px; color: var(--muted); }
+    .history-item {
+      border-left: 2px solid var(--accent);
+      padding-left: 8px;
+      margin: 6px 0;
+      font-size: 12px;
+    }
+    .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .stat-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+    }
+    .stat-box .num { font-size: 18px; font-weight: 700; color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>FixFlow Live Visualizer</h1>
+      <span id="serverStatus" class="pill">Checking API...</span>
+      <span id="activeUserBadge" class="pill">Not logged in</span>
+    </div>
+    <div class="role-bar">
+      <span class="meta-line">1-Click Login:</span>
+      <button class="secondary sm" onclick="quickLogin('requester1@fixflow.com', this)">Requester 1</button>
+      <button class="secondary sm" onclick="quickLogin('requester2@fixflow.com', this)">Requester 2</button>
+      <button class="purple sm" onclick="quickLogin('dispatcher@fixflow.com', this)">Dispatcher</button>
+      <button class="amber sm" onclick="quickLogin('tech1@fixflow.com', this)">Tech 1 (Elec/IT)</button>
+      <button class="amber sm" onclick="quickLogin('tech2@fixflow.com', this)">Tech 2 (Plumb/Furn)</button>
+      <button class="amber sm" onclick="quickLogin('tech3@fixflow.com', this)">Tech 3 (Elec/Plumb)</button>
+      <button class="red sm" onclick="logout()">Clear Token</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- LEFT: CREATE REQUEST + DASHBOARD -->
+    <div>
+      <div class="card">
+        <h2>Create Service Request <span class="meta-line">POST /api/requests</span></h2>
+        <label>Title (5-100 chars)</label>
+        <input id="reqTitle" value="AC unit leaking in Lab 302" />
+        <label>Description (20-1000 chars)</label>
+        <textarea id="reqDesc">Water is dripping from the split AC unit onto the lab desk near the power strip.</textarea>
+        <div class="row">
+          <div>
+            <label>Category</label>
+            <select id="reqCat"></select>
+          </div>
+          <div>
+            <label>Priority</label>
+            <select id="reqPriority">
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM" selected>MEDIUM</option>
+              <option value="LOW">LOW</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Building</label>
+            <input id="reqBuilding" value="Academic Block C" />
+          </div>
+          <div>
+            <label>Room</label>
+            <input id="reqRoom" value="302" />
+          </div>
+        </div>
+        <div style="margin-top: 10px; display: flex; gap: 6px;">
+          <button onclick="createRequest()">Submit Request (Requester)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          Role Dashboard
+          <button class="secondary sm" onclick="loadDashboard()">Refresh</button>
+        </h2>
+        <div id="dashboardBox" class="meta-line">Log in to load role-specific summary from <code>GET /api/dashboard</code>.</div>
+      </div>
+    </div>
+
+    <!-- CENTER: REQUESTS BOARD + FILTERS -->
+    <div>
+      <div class="card">
+        <h2>
+          Service Requests (Role-Scoped)
+          <button class="secondary sm" onclick="loadRequests()">Refresh List</button>
+        </h2>
+        <div class="row" style="margin-bottom: 10px;">
+          <input id="filterSearch" placeholder="Search title..." oninput="loadRequests()" />
+          <div class="row">
+            <select id="filterStatus" onchange="loadRequests()">
+              <option value="">All Statuses</option>
+              <option value="OPEN">OPEN</option>
+              <option value="ASSIGNED">ASSIGNED</option>
+              <option value="IN_PROGRESS">IN_PROGRESS</option>
+              <option value="RESOLVED">RESOLVED</option>
+              <option value="CLOSED">CLOSED</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+            <select id="filterPriority" onchange="loadRequests()">
+              <option value="">All Priorities</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+            </select>
+          </div>
+        </div>
+        <div id="requestsList" class="meta-line">Log in as Requester, Dispatcher, or Technician to inspect requests.</div>
+      </div>
+
+      <div class="card" id="detailCard" style="display:none;">
+        <h2>Selected Request Details &amp; Audit History</h2>
+        <div id="detailBox"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: LIVE API & LIFECYCLE INSPECTOR -->
+    <div>
+      <div class="card">
+        <h2>Lifecycle Evidence Tests <span class="meta-line">Middleware → Guard → Pipe → Interceptor</span></h2>
+        <div class="actions">
+          <button class="green sm" onclick="apiCall('GET', '/lifecycle/instrumented/1')">200 Success</button>
+          <button class="red sm" onclick="apiCall('GET', '/lifecycle/instrumented/1', null, true)">401 No Token</button>
+          <button class="amber sm" onclick="apiCall('GET', '/lifecycle/instrumented/abc')">400 Bad ID Pipe</button>
+          <button class="secondary sm" onclick="apiCall('GET', '/auth/me')">GET /auth/me</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Live API Inspector <span id="lastStatus" class="pill">—</span></h2>
+        <div class="meta-line" id="lastEndpoint">No request sent yet.</div>
+        <div class="meta-line" id="lastRequestId" style="margin-top:4px;">X-Request-Id: —</div>
+        <label>Last Response Body</label>
+        <pre id="lastResponse">{}</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3000/api';
+    let token = '';
+    let currentUser = null;
+    let categories = [];
+
+    async function apiCall(method, path, body = null, skipAuth = false) {
+      const headers = {};
+      if (body !== null) headers['Content-Type'] = 'application/json';
+      if (token && !skipAuth) headers['Authorization'] = 'Bearer ' + token;
+
+      document.getElementById('lastEndpoint').textContent = `${method} ${API}${path}`;
+      try {
+        const res = await fetch(API + path, {
+          method,
+          headers,
+          body: body !== null ? JSON.stringify(body) : undefined,
+        });
+        const reqId = res.headers.get('X-Request-Id') || '(not exposed)';
+        const json = await res.json().catch(() => ({}));
+
+        const badge = document.getElementById('lastStatus');
+        badge.textContent = `HTTP ${res.status}`;
+        badge.className = 'pill ' + (res.ok ? 'ok' : 'err');
+        document.getElementById('lastRequestId').textContent = `X-Request-Id: ${reqId}`;
+        document.getElementById('lastResponse').textContent = JSON.stringify(json, null, 2);
+        return { ok: res.ok, status: res.status, json };
+      } catch (err) {
+        const badge = document.getElementById('lastStatus');
+        badge.textContent = 'NETWORK ERROR';
+        badge.className = 'pill err';
+        document.getElementById('lastResponse').textContent =
+          'Could not connect to http://localhost:3000/api.\nMake sure "npm run start:dev" is running.';
+        return { ok: false, status: 0, json: null };
+      }
+    }
+
+    async function checkHealth() {
+      const res = await apiCall('GET', '/health', null, true);
+      const pill = document.getElementById('serverStatus');
+      if (res.ok) {
+        pill.textContent = 'API Online (localhost:3000)';
+        pill.className = 'pill ok';
+      } else {
+        pill.textContent = 'API Offline';
+        pill.className = 'pill err';
+      }
+    }
+
+    async function quickLogin(email, btn) {
+      document.querySelectorAll('.role-bar button').forEach(b => b.classList.remove('active-role'));
+      if (btn) btn.classList.add('active-role');
+
+      const res = await apiCall('POST', '/auth/login', { email, password: 'Password123' }, true);
+      if (res.ok && res.json.data) {
+        token = res.json.data.accessToken;
+        currentUser = res.json.data.user;
+        document.getElementById('activeUserBadge').textContent =
+          `${currentUser.fullName} (${currentUser.role}, ID #${currentUser.id})`;
+        document.getElementById('activeUserBadge').className = 'pill ok';
+        await loadCategories();
+        await Promise.all([loadRequests(), loadDashboard()]);
+      }
+    }
+
+    function logout() {
+      token = '';
+      currentUser = null;
+      document.querySelectorAll('.role-bar button').forEach(b => b.classList.remove('active-role'));
+      document.getElementById('activeUserBadge').textContent = 'Not logged in';
+      document.getElementById('activeUserBadge').className = 'pill';
+      document.getElementById('requestsList').textContent = 'Logged out.';
+      document.getElementById('dashboardBox').textContent = 'Logged out.';
+    }
+
+    async function loadCategories() {
+      const res = await apiCall('GET', '/categories');
+      if (res.ok && Array.isArray(res.json.data)) {
+        categories = res.json.data;
+        const sel = document.getElementById('reqCat');
+        sel.innerHTML = categories
+          .map(c => `<option value="${c.id}">${c.id} - ${c.name}</option>`)
+          .join('');
+      }
+    }
+
+    async function createRequest() {
+      const payload = {
+        title: document.getElementById('reqTitle').value,
+        description: document.getElementById('reqDesc').value,
+        categoryId: Number(document.getElementById('reqCat').value || 1),
+        building: document.getElementById('reqBuilding').value,
+        room: document.getElementById('reqRoom').value,
+        priority: document.getElementById('reqPriority').value,
+      };
+      const res = await apiCall('POST', '/requests', payload);
+      if (res.ok) {
+        await Promise.all([loadRequests(), loadDashboard()]);
+      }
+    }
+
+    async function loadRequests() {
+      if (!token) return;
+      const params = new URLSearchParams();
+      const search = document.getElementById('filterSearch').value.trim();
+      const status = document.getElementById('filterStatus').value;
+      const priority = document.getElementById('filterPriority').value;
+      if (search) params.set('search', search);
+      if (status) params.set('status', status);
+      if (priority) params.set('priority', priority);
+      params.set('limit', '20');
+
+      const res = await apiCall('GET', '/requests?' + params.toString());
+      const box = document.getElementById('requestsList');
+      if (!res.ok) {
+        box.textContent = 'Failed to load requests.';
+        return;
+      }
+      const items = res.json.data.items || [];
+      if (items.length === 0) {
+        box.textContent = 'No matching requests found for this role/filter.';
+        return;
+      }
+
+      box.innerHTML = items.map(r => `
+        <div class="req-card">
+          <div class="req-top">
+            <div>
+              <div class="req-title">#${r.id} — ${escapeHtml(r.title)}</div>
+              <div class="meta-line">${escapeHtml(r.building)} · Room ${escapeHtml(r.room)} · Category #${r.categoryId}</div>
+            </div>
+            <span class="badge status-${r.status}">${r.status}</span>
+          </div>
+          <div class="badges">
+            <span class="badge">${r.priority}</span>
+            <span class="badge">Requester #${r.requesterId}</span>
+            <span class="badge">${r.assignedTechnicianId ? 'Tech #' + r.assignedTechnicianId : 'Unassigned'}</span>
+          </div>
+          <div class="actions">
+            <button class="secondary sm" onclick="viewDetails(${r.id})">Details &amp; History</button>
+            ${r.status === 'OPEN' ? `
+              <select id="tech-${r.id}">
+                <option value="3">Tech #3 (Elec/IT)</option>
+                <option value="4">Tech #4 (Plumb/Furn)</option>
+                <option value="5">Tech #5 (Elec/Plumb)</option>
+              </select>
+              <button class="purple sm" onclick="assignReq(${r.id})">Assign</button>
+              <button class="red sm" onclick="doAction(${r.id}, 'cancel')">Cancel</button>
+            ` : ''}
+            ${r.status === 'ASSIGNED' ? `
+              <button class="amber sm" onclick="doAction(${r.id}, 'start')">Start Work</button>
+            ` : ''}
+            ${r.status === 'IN_PROGRESS' ? `
+              <button class="green sm" onclick="resolveReq(${r.id})">Resolve</button>
+            ` : ''}
+            ${r.status === 'RESOLVED' ? `
+              <button class="green sm" onclick="doAction(${r.id}, 'close')">Close</button>
+              <button class="amber sm" onclick="reopenReq(${r.id})">Reopen</button>
+            ` : ''}
+            ${r.status === 'CLOSED' ? `
+              <button class="sm" onclick="submitFeedback(${r.id})">Submit Feedback</button>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function viewDetails(id) {
+      const res = await apiCall('GET', `/requests/${id}`);
+      if (!res.ok) return;
+      const r = res.json.data;
+      document.getElementById('detailCard').style.display = 'block';
+      document.getElementById('detailBox').innerHTML = `
+        <div><strong>#${r.id} ${escapeHtml(r.title)}</strong> (${r.status})</div>
+        <div class="meta-line" style="margin:4px 0 10px;">${escapeHtml(r.description)}</div>
+        <strong>Chronological Status History (${(r.history || []).length}):</strong>
+        ${(r.history || []).map(h => `
+          <div class="history-item">
+            <code>${h.oldStatus || 'NEW'} → ${h.newStatus}</code> by Actor #${h.actorId}
+            ${h.note ? `<div class="meta-line">Note: ${escapeHtml(h.note)}</div>` : ''}
+          </div>
+        `).join('')}
+      `;
+    }
+
+    async function assignReq(id) {
+      const techId = Number(document.getElementById(`tech-${id}`).value);
+      const res = await apiCall('POST', `/requests/${id}/assign`, { technicianId: techId });
+      if (res.ok) await Promise.all([loadRequests(), loadDashboard()]);
+    }
+
+    async function doAction(id, action) {
+      const res = await apiCall('POST', `/requests/${id}/${action}`, {});
+      if (res.ok) await Promise.all([loadRequests(), loadDashboard()]);
+    }
+
+    async function resolveReq(id) {
+      const note = prompt('Resolution note (20-1000 chars):', 'Inspected the issue, replaced faulty component, and verified normal operation.');
+      if (!note) return;
+      const res = await apiCall('POST', `/requests/${id}/resolve`, { resolutionNote: note });
+      if (res.ok) await Promise.all([loadRequests(), loadDashboard()]);
+    }
+
+    async function reopenReq(id) {
+      const reason = prompt('Reopen reason (10-500 chars):', 'Issue recurred after initial repair.');
+      if (!reason) return;
+      const res = await apiCall('POST', `/requests/${id}/reopen`, { reason });
+      if (res.ok) await Promise.all([loadRequests(), loadDashboard()]);
+    }
+
+    async function submitFeedback(id) {
+      const rating = Number(prompt('Rating (1-5):', '5'));
+      if (!rating) return;
+      const comment = prompt('Optional comment:', 'Quick and reliable fix.');
+      const res = await apiCall('POST', `/requests/${id}/feedback`, { rating, comment: comment || undefined });
+      if (res.ok) await Promise.all([loadRequests(), loadDashboard()]);
+    }
+
+    async function loadDashboard() {
+      if (!token) return;
+      const res = await apiCall('GET', '/dashboard');
+      const box = document.getElementById('dashboardBox');
+      if (!res.ok) {
+        box.textContent = 'Unable to load dashboard.';
+        return;
+      }
+      const d = res.json.data;
+      const counts = d.countsByStatus || {};
+      box.innerHTML = `
+        <div class="stat-grid">
+          ${Object.entries(counts).map(([k, v]) => `
+            <div class="stat-box">
+              <div class="meta-line">${k}</div>
+              <div class="num">${v}</div>
+            </div>
+          `).join('')}
+        </div>
+        ${d.technicianMetrics ? `
+          <div style="margin-top:10px;">
+            <strong>Technician Metrics:</strong>
+            ${d.technicianMetrics.map(t => `
+              <div class="meta-line">• ${escapeHtml(t.fullName)}: active=${t.activeJobs}, feedback=${t.feedbackCount}, avg=${t.averageRating ?? 'null'}</div>
+            `).join('')}
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    checkHealth();
+  </script>
+</body>
+</html>

@@ -13,6 +13,11 @@ import { ConfigService } from '@nestjs/config';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // Enable CORS for local demo UI and expose custom X-Request-Id header
+  app.enableCors({
+    exposedHeaders: ['X-Request-Id'],
+  });
+
   // Global API prefix: all routes start with /api
   app.setGlobalPrefix('api');
 
