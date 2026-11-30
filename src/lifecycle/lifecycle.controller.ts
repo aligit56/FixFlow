@@ -1,48 +1,70 @@
 // ============================================
 // FixFlow - Request Lifecycle Instrumented Controller
 // ============================================
-// Specifically provides the instrumented protected route
-// required by Assignment Section 6 (3 marks) to demonstrate:
-// 1. Success execution: Middleware -> Guard -> Pipe -> Controller -> Interceptor
-// 2. Auth failure (401): Guard rejects; Pipe, Controller, Interceptor skipped
-// 3. Validation failure (400): Pipe rejects; Controller, Interceptor skipped
+// Provides the instrumented protected route required by Assignment Section 6:
+// 1. Success (200): Middleware -> AuthGuard -> RolesGuard -> Interceptor(entry) -> Pipe -> Controller -> Service -> Interceptor(response) -> ResponseFinishLog
+// 2. Auth failure (401): Middleware -> AuthGuard(reject) -> ResponseFinishLog
+// 3. Validation failure (400): Middleware -> AuthGuard -> RolesGuard -> Interceptor(entry) -> Pipe(reject) -> Interceptor(error) -> ResponseFinishLog
 // ============================================
 
 import {
+  ArgumentMetadata,
   Controller,
   Get,
+  Inject,
+  Injectable,
   Param,
   ParseIntPipe,
+  Req,
+  Scope,
   UseGuards,
-  NotFoundException,
-  Inject,
 } from '@nestjs/common';
+import { REQUEST } from '@nestjs/core';
+import { Request } from 'express';
 import { JwtAuthGuard, RolesGuard, Roles, CurrentUser } from '../auth';
 import { UserRole } from '../shared/enums';
 import { SafeUser } from '../shared/models';
-import { FIXFLOW_STORE, IFixFlowStore } from '../storage';
+import { RequestsService } from '../requests/requests.service';
+import { recordLifecycleStage } from '../shared/utils/lifecycle-trace';
+
+@Injectable({ scope: Scope.REQUEST })
+class InstrumentedParseIntPipe extends ParseIntPipe {
+  constructor(@Inject(REQUEST) private readonly req: Request) {
+    super();
+  }
+
+  async transform(value: string, metadata: ArgumentMetadata): Promise<number> {
+    try {
+      const parsed = await super.transform(value, metadata);
+      recordLifecycleStage(this.req, 'pipe');
+      return parsed;
+    } catch (err) {
+      recordLifecycleStage(this.req, 'pipe_reject');
+      throw err;
+    }
+  }
+}
 
 @Controller('lifecycle')
 export class LifecycleController {
-  constructor(
-    @Inject(FIXFLOW_STORE) private readonly store: IFixFlowStore,
-  ) {}
+  constructor(private readonly requestsService: RequestsService) {}
 
   /**
    * Instrumented protected route with full cross-cutting pipeline.
-   * Uses the globally registered response interceptor with its route guards and pipe.
+   * Enforces request-level authorization via RequestsService.findOne().
    */
   @Get('instrumented/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.REQUESTER, UserRole.TECHNICIAN, UserRole.DISPATCHER)
   getInstrumented(
+    @Req() req: Request,
     @CurrentUser() user: SafeUser,
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', InstrumentedParseIntPipe) id: number,
   ) {
-    const request = this.store.findServiceRequestById(id);
-    if (!request) {
-      throw new NotFoundException(`Service request with ID ${id} not found`);
-    }
+    recordLifecycleStage(req, 'controller');
+
+    const request = this.requestsService.findOne(user, id);
+    recordLifecycleStage(req, 'service');
 
     return {
       message: 'Lifecycle demonstration successful',
@@ -50,6 +72,7 @@ export class LifecycleController {
       title: request.title,
       status: request.status,
       accessedBy: user.email,
+      lifecycleStages: [...((req as any).lifecycleStages || [])],
     };
   }
 }

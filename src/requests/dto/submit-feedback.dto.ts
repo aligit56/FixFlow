@@ -5,14 +5,17 @@
 // by the requester after a request is CLOSED.
 // ============================================
 
+import { Transform } from 'class-transformer';
 import {
   IsInt,
-  IsOptional,
+  IsNotEmpty,
   IsString,
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
+import { isDefined } from '../../shared/utils/validation.util';
 
 export class SubmitFeedbackDto {
   /**
@@ -22,13 +25,15 @@ export class SubmitFeedbackDto {
   @IsInt({ message: 'Rating must be an integer between 1 and 5' })
   @Min(1, { message: 'Rating must be at least 1' })
   @Max(5, { message: 'Rating must not exceed 5' })
-  rating: number;
+  rating!: number;
 
   /**
    * Optional human-readable comment up to 500 characters.
    */
-  @IsOptional()
+  @ValidateIf(isDefined)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString({ message: 'Comment must be a string' })
+  @IsNotEmpty({ message: 'Comment cannot be empty or whitespace only' })
   @MaxLength(500, { message: 'Comment must not exceed 500 characters' })
   comment?: string;
 }

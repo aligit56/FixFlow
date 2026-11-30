@@ -9,6 +9,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { AuthorizationService } from './authorization.service';
+import { getRequiredJwtSecret } from './auth.config';
 
 @Module({
   imports: [
@@ -17,10 +18,7 @@ import { AuthorizationService } from './authorization.service';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>(
-          'JWT_SECRET',
-          'fixflow-dev-secret-key-2026',
-        ),
+        secret: getRequiredJwtSecret(configService),
         signOptions: {
           expiresIn: (configService.get<string>('JWT_EXPIRY', '1h') ||
             '1h') as any,

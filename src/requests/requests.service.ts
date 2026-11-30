@@ -16,7 +16,6 @@ import { QueryRequestsDto } from './dto/query-requests.dto';
 import { AssignTechnicianDto } from './dto/assign-technician.dto';
 import { ResolveRequestDto } from './dto/resolve-request.dto';
 import { ReopenRequestDto } from './dto/reopen-request.dto';
-import { RejectAssignmentDto } from './dto/reject-assignment.dto';
 import { SubmitFeedbackDto } from './dto/submit-feedback.dto';
 import {
   PaginatedRequestsResponse,
@@ -423,100 +422,6 @@ export class RequestsService {
   }
 
   /**
-   * Technician accepts assignment.
-   * Only assigned TECHNICIAN.
-   */
-  async accept(user: SafeUser, id: number): Promise<RequestDetailResponse> {
-    return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
-      if (!request) {
-        throw new NotFoundException(`Service request with ID ${id} not found`);
-      }
-
-      this.authzService.assertAssignedTechnician(user, request);
-
-      if (request.status !== RequestStatus.ASSIGNED) {
-        throw new ConflictException(
-          `Only ASSIGNED requests can be accepted (current status: ${request.status})`,
-        );
-      }
-
-      const now = new Date();
-      const updated = this.store.updateServiceRequest(id, {
-        updatedAt: now,
-      });
-
-      this.store.createStatusHistory({
-        requestId: id,
-        oldStatus: RequestStatus.ASSIGNED,
-        newStatus: RequestStatus.ASSIGNED,
-        actorId: user.id,
-        note: 'Assignment accepted by technician',
-        createdAt: now,
-      });
-
-      const category = this.store.findCategoryById(updated!.categoryId);
-      const history = this.store.findStatusHistoryByRequestId(id);
-
-      return {
-        ...updated!,
-        category,
-        history,
-      };
-    });
-  }
-
-  /**
-   * Technician rejects assignment.
-   * Reverts request to OPEN and releases technician capacity.
-   */
-  async reject(
-    user: SafeUser,
-    id: number,
-    dto?: RejectAssignmentDto,
-  ): Promise<RequestDetailResponse> {
-    return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
-      if (!request) {
-        throw new NotFoundException(`Service request with ID ${id} not found`);
-      }
-
-      this.authzService.assertAssignedTechnician(user, request);
-
-      if (request.status !== RequestStatus.ASSIGNED) {
-        throw new ConflictException(
-          `Only ASSIGNED requests can be rejected (current status: ${request.status})`,
-        );
-      }
-
-      const now = new Date();
-      const updated = this.store.updateServiceRequest(id, {
-        assignedTechnicianId: null,
-        status: RequestStatus.OPEN,
-        updatedAt: now,
-      });
-
-      this.store.createStatusHistory({
-        requestId: id,
-        oldStatus: RequestStatus.ASSIGNED,
-        newStatus: RequestStatus.OPEN,
-        actorId: user.id,
-        note: dto?.reason?.trim() || 'Assignment rejected by technician',
-        createdAt: now,
-      });
-
-      const category = this.store.findCategoryById(updated!.categoryId);
-      const history = this.store.findStatusHistoryByRequestId(id);
-
-      return {
-        ...updated!,
-        category,
-        history,
-      };
-    });
-  }
-
-  /**
    * Starts work on assigned request.
    * ASSIGNED -> IN_PROGRESS.
    * Only assigned TECHNICIAN.
@@ -684,7 +589,11 @@ export class RequestsService {
         );
       }
 
-      // Check active request limit for owner
+      // Check active request limit for owner:
+      // RESOLVED is already an active status (not CLOSED or CANCELLED), so
+      // excluding the current request (r.id !== id) ensures total active requests
+      // after reopening remain <= 5 while rejecting reopening if storage already
+      // holds >= 5 other active requests.
       const activeOtherCount = this.store
         .findAllServiceRequests()
         .filter(

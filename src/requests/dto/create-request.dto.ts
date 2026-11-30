@@ -1,4 +1,4 @@
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   IsEnum,
   IsInt,
@@ -24,7 +24,6 @@ export class CreateRequestDto {
   })
   description!: string;
 
-  @Type(() => Number)
   @IsInt({ message: 'Category ID must be an integer' })
   @IsPositive({ message: 'Category ID must be a positive integer' })
   categoryId!: number;

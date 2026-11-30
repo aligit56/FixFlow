@@ -1555,7 +1555,44 @@
       "name": "07. Technician Workflow",
       "item": [
         {
-          "name": "Assigned Tech 1 Accepts Assignment",
+          "name": "Unassigned Tech 2 Forbidden to Start (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{technician2Token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{requestId}}/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{requestId}}",
+                "start"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403 Forbidden\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prohibited /accept Endpoint Returns 404",
           "request": {
             "method": "POST",
             "header": [
@@ -1582,49 +1619,8 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 200 OK\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "pm.test(\"Status remains ASSIGNED\", function () {",
-                  "    var response = pm.response.json();\n    var json = response.data === undefined ? response : response.data;",
-                  "    pm.expect(json.status).to.eql(\"ASSIGNED\");",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ]
-        },
-        {
-          "name": "Unassigned Tech 2 Forbidden to Accept (403)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{technician2Token}}",
-                "type": "text"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/requests/{{requestId}}/accept",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "requests",
-                "{{requestId}}",
-                "accept"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test(\"Status code is 403 Forbidden\", function () {",
-                  "    pm.response.to.have.status(403);",
+                  "pm.test(\"Status code is 404 Not Found\", function () {",
+                  "    pm.response.to.have.status(404);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -3029,6 +3025,43 @@
                   "});",
                   "pm.test(\"X-Request-Id header is still attached on 400\", function () {",
                   "    pm.expect(pm.response.headers.has(\"X-Request-Id\")).to.be.true;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instrumented Route Authorization Rejection (403 Forbidden)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requester2Token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/lifecycle/instrumented/{{closedRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "lifecycle",
+                "instrumented",
+                "{{closedRequestId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403 Forbidden\", function () {",
+                  "    pm.response.to.have.status(403);",
                   "});"
                 ],
                 "type": "text/javascript"

@@ -15,7 +15,7 @@ for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Milliseconds 500
     try {
         $res = Invoke-RestMethod -Uri 'http://127.0.0.1:3000/api/health' -TimeoutSec 1 -ErrorAction SilentlyContinue
-        if ($res.status -eq 'ok') {
+        if ($res.status -eq 'ok' -or $res.data.status -eq 'ok') {
             $started = $true
             break
         }

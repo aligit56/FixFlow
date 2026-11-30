@@ -153,9 +153,27 @@ describe('Phase 1 — FixFlow Foundation', () => {
       const fakeApp = moduleFixture.createNestApplication();
       await fakeApp.init();
 
-      // Retrieve the injected store — it should be our fake
+      // Retrieve the injected store and an actual business service (CategoriesService)
       const injectedStore =
         moduleFixture.get<IFixFlowStore>(FIXFLOW_STORE);
+      const { CategoriesService } = await import('../src/categories');
+      const categoriesService = moduleFixture.get(CategoriesService);
+
+      (fakeStore as any).findAllCategories = jest.fn().mockReturnValue([
+        {
+          id: 777,
+          name: 'Swapped Fake Category',
+          description: 'Served from replacement FIXFLOW_STORE provider',
+          isActive: true,
+        },
+      ]);
+
+      const categories = categoriesService.findAllActive();
+      expect(categories).toHaveLength(1);
+      expect(categories[0].id).toBe(777);
+      expect(categories[0].name).toBe('Swapped Fake Category');
+      expect((fakeStore as any).findAllCategories).toHaveBeenCalledTimes(1);
+
       const user = injectedStore.createUser({
         fullName: 'Test',
         email: 'test@test.com',
@@ -170,6 +188,20 @@ describe('Phase 1 — FixFlow Foundation', () => {
       expect(fakeStore.createUser).toHaveBeenCalledTimes(1);
 
       await fakeApp.close();
+    });
+
+    it('should fail startup clearly when JWT_SECRET is missing or empty', async () => {
+      const { ConfigService } = await import('@nestjs/config');
+      const { getRequiredJwtSecret } = await import('../src/auth/auth.config');
+      const emptyConfig = { get: () => '' } as unknown as InstanceType<typeof ConfigService>;
+      const missingConfig = { get: () => undefined } as unknown as InstanceType<typeof ConfigService>;
+
+      expect(() => getRequiredJwtSecret(emptyConfig)).toThrow(
+        /JWT_SECRET environment variable is required/,
+      );
+      expect(() => getRequiredJwtSecret(missingConfig)).toThrow(
+        /JWT_SECRET environment variable is required/,
+      );
     });
   });
 

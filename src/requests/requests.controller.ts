@@ -18,7 +18,6 @@ import { QueryRequestsDto } from './dto/query-requests.dto';
 import { AssignTechnicianDto } from './dto/assign-technician.dto';
 import { ResolveRequestDto } from './dto/resolve-request.dto';
 import { ReopenRequestDto } from './dto/reopen-request.dto';
-import { RejectAssignmentDto } from './dto/reject-assignment.dto';
 import { SubmitFeedbackDto } from './dto/submit-feedback.dto';
 import {
   PaginatedRequestsResponse,
@@ -125,35 +124,6 @@ export class RequestsController {
     @Body() dto: AssignTechnicianDto,
   ): Promise<RequestDetailResponse> {
     return this.requestsService.assign(user, id, dto);
-  }
-
-  /**
-   * Accept an assignment. Only assigned TECHNICIAN.
-   */
-  @Post(':id/accept')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.TECHNICIAN)
-  @HttpCode(HttpStatus.OK)
-  async accept(
-    @CurrentUser() user: SafeUser,
-    @Param('id', ParseIntPipe) id: number,
-  ): Promise<RequestDetailResponse> {
-    return this.requestsService.accept(user, id);
-  }
-
-  /**
-   * Reject an assignment. Reverts to OPEN. Only assigned TECHNICIAN.
-   */
-  @Post(':id/reject')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.TECHNICIAN)
-  @HttpCode(HttpStatus.OK)
-  async reject(
-    @CurrentUser() user: SafeUser,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: RejectAssignmentDto,
-  ): Promise<RequestDetailResponse> {
-    return this.requestsService.reject(user, id, dto);
   }
 
   /**

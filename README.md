@@ -51,7 +51,7 @@ copy .env.example .env
 |----------|-------------|---------|
 | `PORT` | HTTP port the server listens on | `3000` |
 | `NODE_ENV` | Environment mode | `development` |
-| `JWT_SECRET` | Secret key used to sign JWT access tokens | `fixflow-dev-secret-key-2026` |
+| `JWT_SECRET` | **Required** secret key used to sign/verify JWT tokens (no hardcoded fallback) | *(Required in `.env`)* |
 | `JWT_EXPIRY` | Token lifespan | `1h` |
 | `DEMO_PASSWORD` | Default password for seeded accounts | `Password123` |
 | `AUTO_SEED` | Auto-seed categories, users, and representative requests on server start | `true` |
@@ -68,13 +68,13 @@ npm run build
 # Start production server
 npm run start:prod
 
-# Run all automated tests (165 tests)
+# Run all automated tests (167 tests)
 npm test
 
 # Run tests with code coverage
 npm run test:cov
 
-# Run Newman automated Postman test suite (65 requests, 100 assertions)
+# Run Newman automated Postman test suite (66 requests, 100 assertions)
 npm run test:postman
 
 # Or run the automated background runner (starts server, executes Newman, stops server)
@@ -426,25 +426,7 @@ Technician acceptance and rejection are optional workflow extensions. Rejection 
   - Technician must have fewer than 3 active jobs (`409 Conflict` if workload limit reached).
   - Creates an `AssignmentRecord` and logs `OPEN -> ASSIGNED` in status history.
 
-#### 2. Accept Assignment
-- **Route:** `POST /api/requests/:id/accept`
-- **Role:** Assigned `TECHNICIAN` only (`403 Forbidden` for other technicians/users).
-- **Rules:**
-  - Request must be in `ASSIGNED` status.
-  - Appends an audit note in status history confirming acceptance.
-
-#### 3. Reject Assignment
-- **Route:** `POST /api/requests/:id/reject`
-- **Role:** Assigned `TECHNICIAN` only (`403 Forbidden` for other technicians/users).
-- **Payload (Optional):** `{ "reason": "Lacking specialized equipment for this task" }`
-- **Rules:**
-  - Request must be in `ASSIGNED` status.
-  - Reverts request status back to `OPEN`.
-  - Clears `assignedTechnicianId` to `null`.
-  - Releases technician workload capacity back to the pool.
-  - Logs `ASSIGNED -> OPEN` in status history with rejection reason.
-
-#### 4. Start Work
+#### 2. Start Work
 - **Route:** `POST /api/requests/:id/start`
 - **Role:** Assigned `TECHNICIAN` only (`403 Forbidden` for other technicians/users).
 - **Rules:**
@@ -703,20 +685,20 @@ An instrumented protected route is provided at:
 GET /api/lifecycle/instrumented/:id
 ```
 Bound with:
-1. `RequestLoggingMiddleware` (global)
-2. `JwtAuthGuard` (controller level)
-3. `RolesGuard` (`@Roles(...)`)
-4. `ParseIntPipe` (parameter level on `:id`)
-5. Global `TransformInterceptor` (`APP_INTERCEPTOR`)
-6. `LifecycleController` handler
+1. `RequestLoggingMiddleware` (global — generates a fresh `X-Request-Id` per request and logs sanitized path, status, duration)
+2. `JwtAuthGuard` (route level — validates Bearer JWT)
+3. `RolesGuard` (route level — checks `@Roles(...)`)
+4. `TransformInterceptor` (global via `APP_INTERCEPTOR` — entry before pipes, wraps `{ success: true, data, requestId }` on success, propagates errors unchanged)
+5. `InstrumentedParseIntPipe` (parameter level on `:id` — validates integer route param)
+6. `LifecycleController` + `RequestsService.findOne` (enforces record-level ownership/assignment authorization)
 
 **Pipeline Execution Order and Early-Exit Behavior:**
 - **Success Case (200 OK):**
-  `Middleware (assigns reqId) -> JwtAuthGuard (validates JWT) -> RolesGuard (matches role) -> ParseIntPipe (parses numeric ID) -> Controller (fetches data) -> Global TransformInterceptor (wraps { success: true, data, requestId }) -> Middleware finish log`.
+  `Middleware -> JwtAuthGuard -> RolesGuard -> TransformInterceptor (entry) -> InstrumentedParseIntPipe -> LifecycleController -> RequestsService -> TransformInterceptor (response transformation) -> Middleware finish log`.
 - **Authentication Failure (401 Unauthorized):**
-  Missing or invalid JWT token is caught by `JwtAuthGuard`. Request exits immediately with HTTP 401; `RolesGuard`, `ParseIntPipe`, Controller, and `TransformInterceptor` are **skipped**. Middleware finish log records `401`.
+  Missing or invalid JWT token is caught by `JwtAuthGuard`. Request exits immediately with HTTP 401; `RolesGuard`, `TransformInterceptor`, `InstrumentedParseIntPipe`, `LifecycleController`, and `RequestsService` are **skipped**. Middleware finish log records `401`.
 - **Validation Failure (400 Bad Request):**
-  Passing a non-integer parameter (e.g., `/api/lifecycle/instrumented/abc`) passes authentication but is caught by `ParseIntPipe`. Request exits immediately with HTTP 400; Controller and `TransformInterceptor` are **skipped**. Middleware finish log records `400`.
+  Passing a non-integer parameter (e.g., `/api/lifecycle/instrumented/abc`) passes `JwtAuthGuard` and `RolesGuard`, enters `TransformInterceptor`, and is rejected by `InstrumentedParseIntPipe`. `LifecycleController`, `RequestsService`, and `TransformInterceptor` success transformation are **skipped**; `TransformInterceptor` error propagation passes the HTTP 400 exception through, and Middleware finish log records `400`.
 
 ---
 
@@ -724,7 +706,7 @@ Bound with:
 
 FixFlow includes a complete, production-grade Postman Collection v2.1 and local environment file in the `postman/` directory:
 
-- **Collection:** `postman/FixFlow.postman_collection.json` (65 requests across 13 folders)
+- **Collection:** `postman/FixFlow.postman_collection.json` (66 requests across 13 folders)
 - **Environment:** `postman/FixFlow.local.postman_environment.json` (`baseUrl: http://localhost:3000/api`)
 
 ### Running the Postman Collection with Newman
@@ -899,4 +881,13 @@ FixFlow/
 - [x] **Phase 5: Feedback, Ratings, Dashboards & Technician Metrics** (Completed)
 - [x] **Phase 6: Complete Assignment Audit, Security Hardening & Integration Testing** (Completed)
 - [x] **Phase 7: Postman Collection, Automated API Testing & Final Documentation** (Completed)
-- [ ] **Phase 8: Final Submission Verification and ZIP assembly** (Deferred until final packaging)
+- [x] **Phase 8: Final Packaging & Submission Verification** (Completed)
+- [x] **Phase 9: Final Independent Compliance Audit, Security/DTO Hardening & Submission Package** (Completed)
+
+---
+
+## Known Limitations & Acknowledgements
+
+- **In-Memory Persistence:** Data is stored in RAM via `InMemoryStore` (`FIXFLOW_STORE`) and resets when the server restarts. Running `npm run seed` in a separate process verifies standalone seeding, while restarting the server restores the initial seeded dataset in the running process.
+- **Reopening Capacity Rule:** `RESOLVED` is an active status, so reopening a `RESOLVED` request checks whether other active requests for that requester are `< 5` (keeping total active requests ≤ 5 while rejecting reopening if `>= 5` other active requests exist).
+- **AI Assistance & External Tools Acknowledgement:** Developed using NestJS, TypeScript, Passport/JWT, `bcrypt`, `class-validator`, `class-transformer`, Jest, Supertest, and Newman. AI tools (**Antigravity** and **ChatGPT**) were used for planning, architecture review, security/validation auditing, and test scaffolding; all code and tests were reviewed, executed, and verified locally.

@@ -31,12 +31,12 @@ Representative data is seeded at startup: five requests cover `OPEN`, `ASSIGNED`
 | Verification | Result | Evidence |
 |---|---|---|
 | TypeScript/Nest build | Passed | `npm run build` |
-| Jest/Supertest | 165 tests passed across 6 suites | `npm test -- --runInBand` |
+| Jest/Supertest | 167 tests passed across 6 suites | `npm test` |
 | Postman/Newman | 65 requests; 100 assertions; 0 failures | `npm run test:postman` |
-| Replaceable storage token | Tested using an overridden `FIXFLOW_STORE` fake | `test/app.spec.ts` |
+| Replaceable storage token | Tested using an overridden `FIXFLOW_STORE` fake with `CategoriesService` | `test/app.spec.ts` |
 | Transaction rollback and concurrent capacity checks | Covered by storage and workflow integration tests | `test/app.spec.ts`, `test/dispatch-workflow.spec.ts`, `test/requests-and-categories.spec.ts` |
-| Lifecycle ordering and error behavior | Success envelope plus 401 and 400 early-exit cases tested | `test/lifecycle-and-security.spec.ts` |
+| Lifecycle ordering and error behavior | Exact stage traces verified for 200, 401, 400, and 403 | `test/lifecycle-and-security.spec.ts` |
 
 ## Submission Note
 
-The RollNumber ZIP package is intentionally not included; it is deferred until final packaging.
+All source, documentation, Postman collection, 2-page architecture & lifecycle explanation, and `241896.zip` submission package are finalized and verified.

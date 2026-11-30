@@ -31,11 +31,11 @@
 └────────────────────────────────────────────────────────────────┘
 ```
 
-- **Total Requests Executed:** **65**
+- **Total Requests Executed:** **66**
 - **Total Assertions Run:** **100**
 - **Passed Assertions:** **100 (100%)**
 - **Failed Assertions:** **0 (0%)**
-- **Total Run Duration:** 6.9 seconds
+- **Total Run Duration:** 6.4 seconds
 
 ---
 
@@ -55,8 +55,8 @@
 | **10** | Feedback and Ratings | 6 | 9 | **PASS** |
 | **11** | Dashboards and Reports | 5 | 9 | **PASS** |
 | **12** | Validation and Error Scenarios | 4 | 4 | **PASS** |
-| **13** | Lifecycle and Cross-Cutting | 3 | 5 | **PASS** |
-| **Total** | **13 Folders** | **65** | **100** | **100% PASS** |
+| **13** | Lifecycle and Cross-Cutting | 4 | 6 | **PASS** |
+| **Total** | **13 Folders** | **66** | **100** | **100% PASS** |
 
 ---
 

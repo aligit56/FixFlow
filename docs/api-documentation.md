@@ -212,17 +212,6 @@ Every successful JSON response is globally wrapped as `{ "success": true, "data"
 - **Response `200 OK`:** Updated request.
 - **Errors:** `400 Bad Request` (incompatible category), `403 Forbidden`, `404 Not Found`, `409 Conflict` (already assigned or tech at capacity).
 
-### `POST /api/requests/:id/accept`
-- **Description:** Technician acknowledges assignment.
-- **Access:** Assigned `TECHNICIAN` only.
-- **Response `200 OK`:** Updated request with audit log.
-
-### `POST /api/requests/:id/reject`
-- **Description:** Technician rejects assignment. Status reverts to `OPEN`, `assignedTechnicianId` cleared to `null`, technician capacity released.
-- **Access:** Assigned `TECHNICIAN` only.
-- **Request Body (Optional):** `{ "reason": "Called to emergency repairs elsewhere" }`
-- **Response `200 OK`:** Reverted request.
-
 ### `POST /api/requests/:id/start`
 - **Description:** Technician starts repair work. Status -> `IN_PROGRESS`.
 - **Access:** Assigned `TECHNICIAN` only.

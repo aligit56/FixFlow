@@ -8,5 +8,4 @@ export * from './dto/request-response.dto';
 export * from './dto/assign-technician.dto';
 export * from './dto/resolve-request.dto';
 export * from './dto/reopen-request.dto';
-export * from './dto/reject-assignment.dto';
 export * from './dto/submit-feedback.dto';

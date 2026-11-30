@@ -5,6 +5,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { FIXFLOW_STORE, IFixFlowStore } from '../../storage';
 import { JwtPayload, SafeUser } from '../../shared/models';
 import { sanitizeUser } from '../../shared/utils/user.util';
+import { getRequiredJwtSecret } from '../auth.config';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -15,10 +16,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>(
-        'JWT_SECRET',
-        'fixflow-dev-secret-key-2026',
-      ),
+      secretOrKey: getRequiredJwtSecret(configService),
     });
   }
 

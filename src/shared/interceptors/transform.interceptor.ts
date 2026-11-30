@@ -13,9 +13,10 @@ import {
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
-import { Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { Observable, throwError } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 import { Request } from 'express';
+import { recordLifecycleStage } from '../utils/lifecycle-trace';
 
 export interface EnvelopedResponse<T> {
   success: true;
@@ -37,8 +38,12 @@ export class TransformInterceptor<T>
       (request.headers['x-request-id'] as string) ||
       'unknown-req-id';
 
+    recordLifecycleStage(request, 'interceptor_entry');
+
     return next.handle().pipe(
       map((data) => {
+        recordLifecycleStage(request, 'interceptor_response');
+
         // Guard: Prevent double-wrapping if already enveloped
         if (
           data &&
@@ -55,6 +60,10 @@ export class TransformInterceptor<T>
           data: data !== undefined ? data : null,
           requestId,
         };
+      }),
+      catchError((err) => {
+        recordLifecycleStage(request, 'interceptor_error');
+        return throwError(() => err);
       }),
     );
   }

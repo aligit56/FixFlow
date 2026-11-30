@@ -516,7 +516,7 @@
         return;
       }
       const d = res.json.data;
-      const counts = d.countsByStatus || {};
+      const counts = d.byStatus || {};
       box.innerHTML = `
         <div class="stat-grid">
           ${Object.entries(counts).map(([k, v]) => `

@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module';
 import { FIXFLOW_STORE, IFixFlowStore } from '../src/storage';
 import { RequestPriority, RequestStatus, UserRole } from '../src/shared/enums';
 import { SeedService } from '../src/users/seed.service';
+import { getLifecycleTrace } from '../src/shared/utils/lifecycle-trace';
 
 describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', () => {
   jest.setTimeout(30000);
@@ -96,14 +97,21 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
       expect(res.headers['x-request-id'].length).toBeGreaterThan(10);
     });
 
-    it('2. Middleware propagates incoming X-Request-Id header', async () => {
+    it('2. Middleware generates a fresh unique X-Request-Id for every incoming request', async () => {
       const customId = 'custom-audit-uuid-12345';
-      const res = await request(server)
+      const res1 = await request(server)
+        .get('/api/health')
+        .set('X-Request-Id', customId)
+        .expect(200);
+      const res2 = await request(server)
         .get('/api/health')
         .set('X-Request-Id', customId)
         .expect(200);
 
-      expect(res.headers['x-request-id']).toBe(customId);
+      expect(res1.headers['x-request-id']).toBeDefined();
+      expect(res1.headers['x-request-id']).not.toBe(customId);
+      expect(res2.headers['x-request-id']).toBeDefined();
+      expect(res2.headers['x-request-id']).not.toBe(res1.headers['x-request-id']);
     });
 
     it('3. Middleware attaches X-Request-Id even on rejected requests (401, 400)', async () => {
@@ -157,20 +165,90 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
       });
     });
 
-    it('5. Lifecycle evidence on instrumented route: Auth failure (401) and Validation failure (400)', async () => {
-      // Auth failure (401): Missing JWT token -> rejected at Guard before Pipe/Controller/Interceptor
+    it('5. Lifecycle evidence on instrumented route: Auth failure (401), Validation failure (400), and Authorization (403)', async () => {
+      const cRes = await request(server)
+        .post('/api/requests')
+        .set('Authorization', `Bearer ${requester1Token}`)
+        .send({
+          title: 'Lifecycle Evidence Request',
+          description: 'Request created to verify full lifecycle pipeline and authz.',
+          categoryId: 1,
+          building: 'Block A',
+          room: '105',
+          priority: RequestPriority.MEDIUM,
+        })
+        .expect(201);
+      const reqId = cRes.body.data.id;
+
+      // Success (200): Middleware -> AuthGuard -> RolesGuard -> Interceptor(entry) -> Pipe -> Controller -> Service -> Interceptor(response) -> ResponseFinishLog
+      const okRes = await request(server)
+        .get(`/api/lifecycle/instrumented/${reqId}`)
+        .set('Authorization', `Bearer ${requester1Token}`)
+        .expect(200);
+      expect(okRes.body.data.lifecycleStages).toEqual([
+        'middleware',
+        'auth_guard',
+        'roles_guard',
+        'interceptor_entry',
+        'pipe',
+        'controller',
+        'service',
+      ]);
+      expect(getLifecycleTrace(okRes.headers['x-request-id'])).toEqual([
+        'middleware',
+        'auth_guard',
+        'roles_guard',
+        'interceptor_entry',
+        'pipe',
+        'controller',
+        'service',
+        'interceptor_response',
+        'response_finish',
+      ]);
+
+      // Auth failure (401): Missing JWT token -> rejected at AuthGuard; RolesGuard, Interceptor, Pipe, Controller, Service skipped
       const authErr = await request(server)
-        .get('/api/lifecycle/instrumented/1')
+        .get(`/api/lifecycle/instrumented/${reqId}`)
         .expect(401);
       expect(authErr.body.statusCode).toBe(401);
+      expect(getLifecycleTrace(authErr.headers['x-request-id'])).toEqual([
+        'middleware',
+        'auth_guard_reject',
+        'response_finish',
+      ]);
 
-      // Validation failure (400): Non-integer ID 'abc' -> rejected at ParseIntPipe before Controller/Interceptor
+      // Validation failure (400): Non-integer ID 'abc' -> Interceptor entry runs, Pipe rejects, Interceptor error propagates, Controller/Service skipped
       const valErr = await request(server)
         .get('/api/lifecycle/instrumented/abc')
         .set('Authorization', `Bearer ${requester1Token}`)
         .expect(400);
       expect(valErr.body.statusCode).toBe(400);
       expect(valErr.body.message).toContain('Validation failed');
+      expect(getLifecycleTrace(valErr.headers['x-request-id'])).toEqual([
+        'middleware',
+        'auth_guard',
+        'roles_guard',
+        'interceptor_entry',
+        'pipe_reject',
+        'interceptor_error',
+        'response_finish',
+      ]);
+
+      // Record ownership enforcement on instrumented route (403 for other requester & unassigned tech, 200 for dispatcher)
+      await request(server)
+        .get(`/api/lifecycle/instrumented/${reqId}`)
+        .set('Authorization', `Bearer ${requester2Token}`)
+        .expect(403);
+
+      await request(server)
+        .get(`/api/lifecycle/instrumented/${reqId}`)
+        .set('Authorization', `Bearer ${tech1Token}`)
+        .expect(403);
+
+      await request(server)
+        .get(`/api/lifecycle/instrumented/${reqId}`)
+        .set('Authorization', `Bearer ${dispatcherToken}`)
+        .expect(200);
     });
   });
 
@@ -244,7 +322,7 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
       expect(hist.body.data).toHaveLength(5);
     });
 
-    it('7. Scenario B: Technician rejection, reassignment, and correct feedback attribution', async () => {
+    it('7. Scenario B: Reopen RESOLVED request, reassign to second technician, and verify feedback attribution', async () => {
       // 1. Create request (Electrical: Category 1)
       const cRes = await request(server)
         .post('/api/requests')
@@ -260,21 +338,34 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
         .expect(201);
       const reqId = cRes.body.data.id;
 
-      // 2. Dispatcher assigns Tech 1 (id: 3)
+      // 2. Dispatcher assigns Tech 1 (id: 3); Tech 1 starts and resolves
       await request(server)
         .post(`/api/requests/${reqId}/assign`)
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .send({ technicianId: 3 })
         .expect(200);
 
-      // 3. Tech 1 rejects assignment -> returns to OPEN
-      const rejRes = await request(server)
-        .post(`/api/requests/${reqId}/reject`)
+      await request(server)
+        .post(`/api/requests/${reqId}/start`)
         .set('Authorization', `Bearer ${tech1Token}`)
-        .send({ reason: 'Called for emergency maintenance elsewhere' })
         .expect(200);
-      expect(rejRes.body.data.status).toBe(RequestStatus.OPEN);
-      expect(rejRes.body.data.assignedTechnicianId).toBeNull();
+
+      await request(server)
+        .post(`/api/requests/${reqId}/resolve`)
+        .set('Authorization', `Bearer ${tech1Token}`)
+        .send({
+          resolutionNote: 'Checked outlet wiring and reset circuit breaker.',
+        })
+        .expect(200);
+
+      // 3. Requester reopens RESOLVED request -> clears assignment and returns to OPEN
+      const reopenRes = await request(server)
+        .post(`/api/requests/${reqId}/reopen`)
+        .set('Authorization', `Bearer ${requester1Token}`)
+        .send({ reason: 'Outlet still trips under normal load' })
+        .expect(200);
+      expect(reopenRes.body.data.status).toBe(RequestStatus.OPEN);
+      expect(reopenRes.body.data.assignedTechnicianId).toBeNull();
 
       // 4. Dispatcher reassigns to Tech 3 (id: 5, also supports Category 1)
       await request(server)
@@ -630,6 +721,101 @@ describe('Phase 6 — Lifecycle, Security, Middleware & Integration Hardening', 
 
       expect(checkRes.body.data.status).toBe(RequestStatus.ASSIGNED);
       expect(checkRes.body.data.history).toHaveLength(2);
+    });
+
+    it('16. Strict null-value rejection across update, query, category, and feedback DTOs (400, never 500)', async () => {
+      // Request update DTO null fields
+      for (const field of ['title', 'description', 'building', 'room', 'priority', 'categoryId']) {
+        await request(server)
+          .patch('/api/requests/1')
+          .set('Authorization', `Bearer ${requester1Token}`)
+          .send({ [field]: null })
+          .expect(400);
+      }
+
+      // Category create/update DTO null fields
+      await request(server)
+        .post('/api/categories')
+        .set('Authorization', `Bearer ${dispatcherToken}`)
+        .send({
+          name: 'Valid Category Name',
+          description: 'Valid category description text',
+          isActive: null,
+        })
+        .expect(400);
+
+      for (const field of ['name', 'description', 'isActive']) {
+        await request(server)
+          .patch('/api/categories/1')
+          .set('Authorization', `Bearer ${dispatcherToken}`)
+          .send({ [field]: null })
+          .expect(400);
+      }
+
+      // Feedback comment null rejection (seeded request 5 is CLOSED)
+      await request(server)
+        .post('/api/requests/5/feedback')
+        .set('Authorization', `Bearer ${requester1Token}`)
+        .send({ rating: 5, comment: null })
+        .expect(400);
+
+      // Action DTO null fields
+      await request(server)
+        .post('/api/requests/1/assign')
+        .set('Authorization', `Bearer ${dispatcherToken}`)
+        .send({ technicianId: null })
+        .expect(400);
+
+      await request(server)
+        .post('/api/requests/3/resolve')
+        .set('Authorization', `Bearer ${tech1Token}`)
+        .send({ resolutionNote: null })
+        .expect(400);
+
+      await request(server)
+        .post('/api/requests/4/reopen')
+        .set('Authorization', `Bearer ${requester1Token}`)
+        .send({ reason: null })
+        .expect(400);
+    });
+
+    it('17. Strict numeric validation rejects booleans, hex, scientific notation, arrays, and blank strings (400)', async () => {
+      // Body numeric IDs reject boolean, hex string, array
+      for (const badId of [true, '0x1', '1e1', [1], 1.5, '']) {
+        await request(server)
+          .post('/api/requests')
+          .set('Authorization', `Bearer ${requester1Token}`)
+          .send({
+            title: 'Valid numeric check title',
+            description: 'Valid description with at least twenty characters.',
+            categoryId: badId,
+            building: 'Block A',
+            room: '101',
+            priority: RequestPriority.LOW,
+          })
+          .expect(400);
+
+        await request(server)
+          .post('/api/requests/1/assign')
+          .set('Authorization', `Bearer ${dispatcherToken}`)
+          .send({ technicianId: badId })
+          .expect(400);
+      }
+
+      // Query numeric pagination/filter params reject hex, scientific notation, blank, float
+      for (const badQuery of [
+        '?page=0x1',
+        '?page=1e1',
+        '?page=',
+        '?limit=1.5',
+        '?categoryId=0x1',
+        '?categoryId=true',
+      ]) {
+        await request(server)
+          .get(`/api/requests${badQuery}`)
+          .set('Authorization', `Bearer ${dispatcherToken}`)
+          .expect(400);
+      }
     });
   });
 });

@@ -272,9 +272,9 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
   });
 
   // ==========================================
-  // Accept / Reject Actions (9 - 13)
+  // Prohibited Workflow Endpoints & Reopen Capacity (9 - 13)
   // ==========================================
-  describe('Technician Accept and Reject Actions', () => {
+  describe('Prohibited Transitions & Reopening Capacity Rules', () => {
     let assignedReqId: number;
 
     beforeEach(async () => {
@@ -287,61 +287,101 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
         .expect(200);
     });
 
-    it('9. Assigned technician accepts assignment (200)', async () => {
-      const res = await request(server)
-        .post(`/api/requests/${assignedReqId}/accept`)
-        .set('Authorization', `Bearer ${tech1Token}`)
-        .expect(200);
-
-      expect(res.body.data.status).toBe(RequestStatus.ASSIGNED);
-    });
-
-    it('10. Unrelated technician cannot accept (403)', async () => {
+    it('9. Prohibited /accept endpoint is not exposed (404)', async () => {
       await request(server)
         .post(`/api/requests/${assignedReqId}/accept`)
-        .set('Authorization', `Bearer ${tech2Token}`)
-        .expect(403);
-    });
-
-    it('11. Assigned technician rejects assignment (reverts to OPEN) (200)', async () => {
-      const res = await request(server)
-        .post(`/api/requests/${assignedReqId}/reject`)
         .set('Authorization', `Bearer ${tech1Token}`)
-        .send({ reason: 'Tools not available today' })
-        .expect(200);
-
-      expect(res.body.data.status).toBe(RequestStatus.OPEN);
-      expect(res.body.data.assignedTechnicianId).toBeNull();
+        .expect(404);
     });
 
-    it('12. Rejection releases technician capacity', async () => {
-      expect(requestsService.getTechnicianWorkload(3)).toBe(1);
-
+    it('10. Prohibited /reject endpoint is not exposed (404)', async () => {
       await request(server)
         .post(`/api/requests/${assignedReqId}/reject`)
         .set('Authorization', `Bearer ${tech1Token}`)
-        .expect(200);
-
-      expect(requestsService.getTechnicianWorkload(3)).toBe(0);
+        .send({ reason: 'Should not revert ASSIGNED to OPEN' })
+        .expect(404);
     });
 
-    it('13. Rejection preserves assignment history', async () => {
+    it('11. Reopening a RESOLVED request succeeds when within 5-active-request limit', async () => {
+      // Seeded requester1 has 3 active requests + assignedReqId = 4 active total
       await request(server)
-        .post(`/api/requests/${assignedReqId}/reject`)
+        .post(`/api/requests/${assignedReqId}/start`)
         .set('Authorization', `Bearer ${tech1Token}`)
-        .send({ reason: 'Emergency leave' })
         .expect(200);
 
-      const res = await request(server)
-        .get(`/api/requests/${assignedReqId}`)
-        .set('Authorization', `Bearer ${dispatcherToken}`)
+      await request(server)
+        .post(`/api/requests/${assignedReqId}/resolve`)
+        .set('Authorization', `Bearer ${tech1Token}`)
+        .send({
+          resolutionNote: 'Replaced faulty connector and tested display output.',
+        })
         .expect(200);
 
-      expect(res.body.data.history.length).toBeGreaterThanOrEqual(3);
-      const rejectEvent = res.body.data.history[res.body.data.history.length - 1];
-      expect(rejectEvent.oldStatus).toBe(RequestStatus.ASSIGNED);
-      expect(rejectEvent.newStatus).toBe(RequestStatus.OPEN);
-      expect(rejectEvent.note).toContain('Emergency leave');
+      const reopenRes = await request(server)
+        .post(`/api/requests/${assignedReqId}/reopen`)
+        .set('Authorization', `Bearer ${requester1Token}`)
+        .send({ reason: 'Intermittent flicker returned during class' })
+        .expect(200);
+
+      expect(reopenRes.body.data.status).toBe(RequestStatus.OPEN);
+      expect(reopenRes.body.data.assignedTechnicianId).toBeNull();
+    });
+
+    it('12. Reopening is rejected (409) when storage fixture has >= 5 other active requests, leaving history unchanged', async () => {
+      // Transition assignedReqId to RESOLVED
+      await request(server)
+        .post(`/api/requests/${assignedReqId}/start`)
+        .set('Authorization', `Bearer ${tech1Token}`)
+        .expect(200);
+      await request(server)
+        .post(`/api/requests/${assignedReqId}/resolve`)
+        .set('Authorization', `Bearer ${tech1Token}`)
+        .send({
+          resolutionNote: 'Replaced faulty connector and tested display output.',
+        })
+        .expect(200);
+
+      // Prepare storage fixture so requester1 (id: 1) has 5 OTHER active requests
+      const existingActiveOther = store
+        .findAllServiceRequests()
+        .filter(
+          (r) =>
+            r.requesterId === 1 &&
+            r.id !== assignedReqId &&
+            r.status !== RequestStatus.CLOSED &&
+            r.status !== RequestStatus.CANCELLED,
+        ).length;
+
+      for (let i = existingActiveOther; i < 5; i++) {
+        store.createServiceRequest({
+          requesterId: 1,
+          title: `Fixture active request ${i + 1}`,
+          description: 'Prepared storage fixture request to reach 5 other active items.',
+          categoryId: 1,
+          building: 'Block A',
+          room: '101',
+          priority: RequestPriority.LOW,
+          status: RequestStatus.OPEN,
+          assignedTechnicianId: null,
+          resolvedByTechnicianId: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      }
+
+      const historyBefore = store.findStatusHistoryByRequestId(assignedReqId);
+
+      await request(server)
+        .post(`/api/requests/${assignedReqId}/reopen`)
+        .set('Authorization', `Bearer ${requester1Token}`)
+        .send({ reason: 'Should fail because 5 other active requests exist' })
+        .expect(409);
+
+      const unchanged = store.findServiceRequestById(assignedReqId);
+      const historyAfter = store.findStatusHistoryByRequestId(assignedReqId);
+      expect(unchanged?.status).toBe(RequestStatus.RESOLVED);
+      expect(unchanged?.assignedTechnicianId).toBe(3);
+      expect(historyAfter).toHaveLength(historyBefore.length);
     });
   });
 

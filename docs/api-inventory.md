@@ -175,29 +175,6 @@ All successful JSON responses use the global `{ success: true, data, requestId }
   - `409 Conflict`: Request not `OPEN`; technician already at capacity (3 active jobs).
 - **Test Coverage:** `test/dispatch-workflow.spec.ts` (Tests 1-8)
 
-### `POST /api/requests/:id/accept`
-- **Controller:** `RequestsController`
-- **Authentication:** `Bearer <JWT>` (`JwtAuthGuard`, `RolesGuard`, `@Roles(TECHNICIAN)`)
-- **Allowed Roles:** Assigned `TECHNICIAN` only
-- **Success Status:** `200 OK`
-- **Response Structure:** `RequestDetailResponse`
-- **Error Cases:**
-  - `403 Forbidden`: Unassigned technician.
-  - `409 Conflict`: Request not in `ASSIGNED` status.
-- **Test Coverage:** `test/dispatch-workflow.spec.ts` (Tests 9-10)
-
-### `POST /api/requests/:id/reject`
-- **Controller:** `RequestsController`
-- **Authentication:** `Bearer <JWT>` (`JwtAuthGuard`, `RolesGuard`, `@Roles(TECHNICIAN)`)
-- **Allowed Roles:** Assigned `TECHNICIAN` only
-- **Request DTO:** `RejectAssignmentDto` (`reason?`: 5-500 chars)
-- **Success Status:** `200 OK`
-- **Response Structure:** `RequestDetailResponse` (status reverts to `OPEN`, `assignedTechnicianId: null`)
-- **Error Cases:**
-  - `403 Forbidden`: Unassigned technician.
-  - `409 Conflict`: Request not in `ASSIGNED` status.
-- **Test Coverage:** `test/dispatch-workflow.spec.ts` (Tests 11-13)
-
 ### `POST /api/requests/:id/start`
 - **Controller:** `RequestsController`
 - **Authentication:** `Bearer <JWT>` (`JwtAuthGuard`, `RolesGuard`, `@Roles(TECHNICIAN)`)

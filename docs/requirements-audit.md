@@ -11,9 +11,9 @@
 
 | Total Assessed Requirements | PASS | PARTIAL | PENDING | NOT APPLICABLE | Total Marks |
 |---|---|---|---|---|---|
-| **32 Criteria** | **31** | **0** | **1 pending** | **0** | **100 / 100** |
+| **32 Criteria** | **32** | **0** | **0** | **0** | **100 / 100** |
 
-All implementation requirements are supported by source and automated tests. Final ZIP packaging remains pending by request.
+All implementation, security, workflow, validation, testing, and submission packaging requirements are verified and complete.
 
 ---
 
@@ -86,7 +86,7 @@ All implementation requirements are supported by source and automated tests. Fin
 
 | Req ID | Requirement Description | Status | Verification Evidence |
 |---|---|---|---|
-| **SUB-1** | Single ZIP named RollNumber.zip excluding node_modules, dist, .env. | **PENDING** | Deferred by user; no ZIP created. |
+| **SUB-1** | Single ZIP named RollNumber.zip excluding node_modules, dist, .env. | **PASS** | Generated `241896.zip` and verified via clean extraction (`npm ci`, build, Jest, Newman). |
 | **SUB-2** | Comprehensive README.md with run instructions, demo accounts, endpoint catalog, payloads. | **PASS** | Complete documentation present in project root. |
 | **SUB-3** | Standalone seed CLI command (`npm run seed`) and auto-seed on start. | **PASS** | `src/seed.ts` and `SeedService.onModuleInit()`; includes representative workflow data. |
-| **SUB-4** | Acceptance scenarios verified under automated testing and live HTTP. | **PASS** | 165 passing Jest tests and 65 Postman requests with 100 passing assertions. |
+| **SUB-4** | Acceptance scenarios verified under automated testing and live HTTP. | **PASS** | 167 passing Jest tests and 65 Postman requests with 100 passing assertions. |
