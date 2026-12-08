@@ -50,6 +50,8 @@ Follow these steps during your live presentation or viva:
 npm run build
 npm run start:prod
 ```
+Keep this server running for the **manual Postman walkthrough** in Step 3. If you want to run the automated Newman suite in Step 2 instead, stop this server first; the test script starts and stops its own server.
+
 Point out in console logs:
 - Auto-seeder initializes 4 categories: `Electrical`, `Plumbing`, `IT Support`, `Furniture`.
 - Auto-seeder initializes 6 demonstration accounts:
@@ -61,14 +63,25 @@ Point out in console logs:
 ### Step 2: Run Newman Automated Test Suite
 Open a second PowerShell window:
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/run-postman-tests.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-postman-tests.ps1
 ```
+Run the entire line from the FixFlow repository root. Include `powershell.exe -` at the beginning; typing only `ExecutionPolicy Bypass ...` causes the error shown in the screenshot.
+
 Show the examiner:
 - **65 requests** executed across 13 folders.
 - **100 assertions** passed with **0 failures**.
 - Execution finishes in under 10 seconds.
 
 ### Step 3: Walk Through the Complete Request Lifecycle in Postman
+For a manual walkthrough in the Postman app:
+- Keep the API server from Step 1 running. Check `http://localhost:3000/api/health` in Postman using `Diagnostic Health Check`.
+- In the Postman VS Code extension sidebar, select **Import** → **File**. Choose `C:\Users\Ali\Desktop\FixFlow\postman\FixFlow.postman_collection.json`. Repeat the import for `C:\Users\Ali\Desktop\FixFlow\postman\FixFlow.local.postman_environment.json`; these are two separate JSON files.
+- If **File** closes without adding the collection, choose **Import** → **Folder**, select `C:\Users\Ali\Desktop\FixFlow\postman`, check `FixFlow.postman_collection.json` in the import list, then click **Import**. Avoid selecting the environment again if it is already present.
+- Select the **FixFlow Local Environment**. Its `baseUrl` should be `http://localhost:3000/api`.
+- Send requests in the order below. Login requests save their JWT tokens to the selected environment automatically; use the relevant login before making requests for that role.
+
+> **Postman API key prompt:** If the extension asks for a Postman API key, create one in your Postman account under **Settings → Account settings → API keys** (or visit `https://go.postman.co/settings/me/api-keys`). Paste the key into the extension prompt. It is separate from the FixFlow demo password and JWT; never share or commit the key.
+
 1. **Login:** Send `Login Requester 1` -> Token automatically saved to environment.
 2. **Create Ticket:** Send `Requester 1 Creates Service Request 1` -> Status is `OPEN`. Show that `requesterId` was derived from token, not body.
 3. **Dispatcher Assignment:**
