@@ -6,7 +6,19 @@
 # the server process cleanly upon completion.
 # ============================================
 
+Write-Host "Building FixFlow before starting the API..."
+npm run build
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "FixFlow build failed; Newman tests were not started."
+    exit $LASTEXITCODE
+}
+
 $mainScript = if (Test-Path 'dist/main.js') { 'dist/main.js' } else { 'dist/src/main.js' }
+if (-not (Test-Path $mainScript)) {
+    Write-Error "Build completed but the server entry point was not found: $mainScript"
+    exit 1
+}
+
 $proc = Start-Process -FilePath 'node' -ArgumentList $mainScript -PassThru
 
 Write-Host "Waiting for FixFlow API to initialize on http://localhost:3000/api..."
