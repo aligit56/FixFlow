@@ -29,7 +29,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Invalid token payload');
     }
 
-    const user = this.store.findUserById(payload.sub);
+    const user = await this.store.findUserById(payload.sub);
     if (!user) {
       throw new UnauthorizedException('User no longer exists');
     }

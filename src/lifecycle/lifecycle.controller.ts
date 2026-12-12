@@ -56,14 +56,14 @@ export class LifecycleController {
   @Get('instrumented/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.REQUESTER, UserRole.TECHNICIAN, UserRole.DISPATCHER)
-  getInstrumented(
+  async getInstrumented(
     @Req() req: Request,
     @CurrentUser() user: SafeUser,
     @Param('id', InstrumentedParseIntPipe) id: number,
   ) {
     recordLifecycleStage(req, 'controller');
 
-    const request = this.requestsService.findOne(user, id);
+    const request = await this.requestsService.findOne(user, id);
     recordLifecycleStage(req, 'service');
 
     return {

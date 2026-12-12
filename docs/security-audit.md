@@ -54,8 +54,8 @@
 
 | Check | Specification Requirement | Implementation Evidence | Result |
 |---|---|---|---|
-| **Race Condition Guard** | Prevent double-assignments, concurrent limit bypasses | `InMemoryStore` incorporates an `AsyncMutex` serialization lock around `runInTransaction()`. Competing operations are serialized. | **PASS** |
-| **Snapshot Rollback** | Failed transactions must not leave partial changes or audit history | `runInTransaction` restores deep-cloned store state on error, ensuring 100% rollback integrity. Tested in `test/dispatch-workflow.spec.ts` (Test 31). | **PASS** |
+| **Race Condition Guard** | Prevent double-assignments, concurrent limit bypasses | `PostgresStore` uses a transaction-scoped advisory lock around `runInTransaction()`; database constraints also enforce unique identities and feedback. | **PASS** |
+| **Transaction Rollback** | Failed transactions must not leave partial changes or audit history | PostgreSQL transactions roll back all writes on failure; the in-memory provider restores its snapshot in tests. Workflow rollback is covered in `test/dispatch-workflow.spec.ts` (Test 31). | **PASS** |
 
 ---
 
@@ -67,11 +67,12 @@ An audit of the project dependencies was executed on the local workspace:
   - `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`: **0 vulnerabilities**
   - `@nestjs/config`, `@nestjs/jwt`, `@nestjs/passport`, `passport`, `passport-jwt`: **0 vulnerabilities**
   - `bcrypt`, `@types/bcrypt`: **0 vulnerabilities**
+  - `pg`: **0 vulnerabilities**
   - `class-validator`, `class-transformer`: **0 vulnerabilities**
   - `rxjs`, `reflect-metadata`: **0 vulnerabilities**
   - **Result: 0 Production Vulnerabilities Detected.**
 
 - **Development Dependencies (`devDependencies`):**
-  - 19 moderate severity advisories in dev tools (`glob` and `minimatch` in `@nestjs/cli` and `jest`).
+  - 39 advisories (25 moderate, 12 high, 2 critical) in the current development dependency tree.
   - These tools run exclusively during local development and testing (`npm test` / `nest build`) and are never exposed in production HTTP request handling.
   - Recommended action: Keep existing stable versions to maintain CommonJS/Jest compatibility with NestJS 11 LTS. Avoid `npm audit fix --force` as it forces a major breaking upgrade to `@nestjs/cli@12`.

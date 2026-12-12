@@ -30,14 +30,14 @@ export class AuthService {
     const normalizedEmail = dto.email.trim().toLowerCase();
 
     return this.store.runInTransaction(async () => {
-      const existing = this.store.findUserByEmail(normalizedEmail);
+      const existing = await this.store.findUserByEmail(normalizedEmail);
       if (existing) {
         throw new ConflictException('Email address is already registered');
       }
 
       const passwordHash = await bcrypt.hash(dto.password, 10);
 
-      const newUser = this.store.createUser({
+      const newUser = await this.store.createUser({
         fullName: dto.fullName.trim(),
         email: normalizedEmail,
         passwordHash,
@@ -56,7 +56,7 @@ export class AuthService {
    */
   async login(dto: LoginDto): Promise<LoginResponse> {
     const normalizedEmail = dto.email.trim().toLowerCase();
-    const user = this.store.findUserByEmail(normalizedEmail);
+    const user = await this.store.findUserByEmail(normalizedEmail);
 
     if (!user) {
       throw new UnauthorizedException('Invalid email or password');
@@ -84,8 +84,8 @@ export class AuthService {
   /**
    * Retrieves sanitized profile of the currently authenticated user.
    */
-  getProfile(userId: number): SafeUser {
-    const user = this.store.findUserById(userId);
+  async getProfile(userId: number): Promise<SafeUser> {
+    const user = await this.store.findUserById(userId);
     if (!user) {
       throw new UnauthorizedException('User no longer exists');
     }

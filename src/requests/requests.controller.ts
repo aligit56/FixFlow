@@ -53,7 +53,7 @@ export class RequestsController {
   list(
     @CurrentUser() user: SafeUser,
     @Query() query: QueryRequestsDto,
-  ): PaginatedRequestsResponse {
+  ): Promise<PaginatedRequestsResponse> {
     return this.requestsService.findAll(user, query);
   }
 
@@ -65,7 +65,7 @@ export class RequestsController {
   findOne(
     @CurrentUser() user: SafeUser,
     @Param('id', ParseIntPipe) id: number,
-  ): RequestDetailResponse {
+  ): Promise<RequestDetailResponse> {
     return this.requestsService.findOne(user, id);
   }
 
@@ -196,7 +196,7 @@ export class RequestsController {
   getHistory(
     @CurrentUser() user: SafeUser,
     @Param('id', ParseIntPipe) id: number,
-  ): StatusHistory[] {
+  ): Promise<StatusHistory[]> {
     return this.requestsService.getHistory(user, id);
   }
 
@@ -224,7 +224,7 @@ export class RequestsController {
   getFeedback(
     @CurrentUser() user: SafeUser,
     @Param('id', ParseIntPipe) id: number,
-  ): Feedback {
+  ): Promise<Feedback> {
     return this.requestsService.getFeedback(user, id);
   }
 }

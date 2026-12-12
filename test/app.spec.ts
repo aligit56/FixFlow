@@ -16,7 +16,7 @@ describe('Phase 1 — FixFlow Foundation', () => {
   let app: INestApplication;
   let moduleFixture: TestingModule;
   let server: any;
-  let store: IFixFlowStore;
+  let store: InMemoryStore;
   let seedService: SeedService;
 
   beforeAll(async () => {
@@ -29,7 +29,7 @@ describe('Phase 1 — FixFlow Foundation', () => {
     await app.init();
 
     server = app.getHttpAdapter().getInstance();
-    store = moduleFixture.get<IFixFlowStore>(FIXFLOW_STORE);
+    store = moduleFixture.get<InMemoryStore>(FIXFLOW_STORE);
     seedService = moduleFixture.get<SeedService>(SeedService);
   });
 
@@ -168,13 +168,13 @@ describe('Phase 1 — FixFlow Foundation', () => {
         },
       ]);
 
-      const categories = categoriesService.findAllActive();
+      const categories = await categoriesService.findAllActive();
       expect(categories).toHaveLength(1);
       expect(categories[0].id).toBe(777);
       expect(categories[0].name).toBe('Swapped Fake Category');
       expect((fakeStore as any).findAllCategories).toHaveBeenCalledTimes(1);
 
-      const user = injectedStore.createUser({
+      const user = await injectedStore.createUser({
         fullName: 'Test',
         email: 'test@test.com',
         passwordHash: 'hash',
@@ -414,6 +414,23 @@ describe('Phase 1 — FixFlow Foundation', () => {
   });
 
   describe('Representative demo request seeding', () => {
+    it('preserves existing users during non-forced seeding', async () => {
+      store.clear();
+      const existing = store.createUser({
+        fullName: 'Existing User',
+        email: 'existing@example.com',
+        passwordHash: 'hash',
+        role: UserRole.REQUESTER,
+        supportedCategoryIds: [],
+        createdAt: new Date(),
+      });
+
+      await seedService.seed(false);
+
+      expect(store.findUserById(existing.id)?.email).toBe(existing.email);
+      expect(store.findAllCategories()).toHaveLength(4);
+    });
+
     it('seeds each main request status with matching audit and assignment data', async () => {
       await seedService.seed(true, true);
 

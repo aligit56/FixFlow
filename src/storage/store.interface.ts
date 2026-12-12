@@ -6,12 +6,9 @@
 // implements this interface can be used as the
 // storage provider.
 //
-// Key design choices for the assignment:
-//   - Generic CRUD for each entity type
-//   - Snapshot isolation: reads return copies
-//   - Transaction support: atomic multi-step ops
-//     with automatic rollback on failure
-//   - Concurrency safety within a single process
+// Key design choices:
+//   - CRUD methods support synchronous and asynchronous providers
+//   - Multi-step writes use runInTransaction for atomicity
 // ============================================
 
 import {
@@ -23,10 +20,10 @@ import {
   AssignmentRecord,
 } from '../shared/models';
 
+export type MaybePromise<T> = T | Promise<T>;
+
 /**
- * A transaction handle. While a transaction is active,
- * all reads and writes go through it. On commit, all
- * changes become visible. On rollback, nothing changes.
+ * Manual transaction handle used by the in-memory implementation.
  */
 export interface ITransaction {
   /** Make all changes in this transaction permanent. */
@@ -42,57 +39,60 @@ export interface ITransaction {
  */
 export interface IFixFlowStore {
   // ---- Users ----
-  createUser(data: Omit<User, 'id'>): User;
-  findUserById(id: number): User | null;
-  findUserByEmail(email: string): User | null;
-  findAllUsers(): User[];
-  findUsersByRole(role: string): User[];
+  createUser(data: Omit<User, 'id'>): MaybePromise<User>;
+  findUserById(id: number): MaybePromise<User | null>;
+  findUserByEmail(email: string): MaybePromise<User | null>;
+  findAllUsers(): MaybePromise<User[]>;
+  findUsersByRole(role: string): MaybePromise<User[]>;
 
   // ---- Categories ----
-  createCategory(data: Omit<Category, 'id'>): Category;
-  findCategoryById(id: number): Category | null;
-  findAllCategories(): Category[];
-  updateCategory(id: number, data: Partial<Omit<Category, 'id'>>): Category | null;
+  createCategory(data: Omit<Category, 'id'>): MaybePromise<Category>;
+  findCategoryById(id: number): MaybePromise<Category | null>;
+  findAllCategories(): MaybePromise<Category[]>;
+  updateCategory(
+    id: number,
+    data: Partial<Omit<Category, 'id'>>,
+  ): MaybePromise<Category | null>;
 
   // ---- Service Requests ----
-  createServiceRequest(data: Omit<ServiceRequest, 'id'>): ServiceRequest;
-  findServiceRequestById(id: number): ServiceRequest | null;
-  findAllServiceRequests(): ServiceRequest[];
+  createServiceRequest(
+    data: Omit<ServiceRequest, 'id'>,
+  ): MaybePromise<ServiceRequest>;
+  findServiceRequestById(id: number): MaybePromise<ServiceRequest | null>;
+  findAllServiceRequests(): MaybePromise<ServiceRequest[]>;
   updateServiceRequest(
     id: number,
     data: Partial<Omit<ServiceRequest, 'id'>>,
-  ): ServiceRequest | null;
+  ): MaybePromise<ServiceRequest | null>;
 
   // ---- Status History ----
-  createStatusHistory(data: Omit<StatusHistory, 'id'>): StatusHistory;
-  findStatusHistoryByRequestId(requestId: number): StatusHistory[];
+  createStatusHistory(
+    data: Omit<StatusHistory, 'id'>,
+  ): MaybePromise<StatusHistory>;
+  findStatusHistoryByRequestId(requestId: number): MaybePromise<StatusHistory[]>;
 
   // ---- Feedback ----
-  createFeedback(data: Omit<Feedback, 'id'>): Feedback;
-  findFeedbackByRequestId(requestId: number): Feedback | null;
-  findFeedbackByTechnicianId(technicianId: number): Feedback[];
-  findAllFeedback(): Feedback[];
+  createFeedback(data: Omit<Feedback, 'id'>): MaybePromise<Feedback>;
+  findFeedbackByRequestId(requestId: number): MaybePromise<Feedback | null>;
+  findFeedbackByTechnicianId(technicianId: number): MaybePromise<Feedback[]>;
+  findAllFeedback(): MaybePromise<Feedback[]>;
 
   // ---- Assignment Records ----
-  createAssignmentRecord(data: Omit<AssignmentRecord, 'id'>): AssignmentRecord;
-  findAssignmentsByRequestId(requestId: number): AssignmentRecord[];
+  createAssignmentRecord(
+    data: Omit<AssignmentRecord, 'id'>,
+  ): MaybePromise<AssignmentRecord>;
+  findAssignmentsByRequestId(
+    requestId: number,
+  ): MaybePromise<AssignmentRecord[]>;
 
   // ---- Transactions ----
   /**
-   * Begin a transaction. While active, the store is locked
-   * for other transactions (single-process mutex).
-   * Returns a handle with commit() and rollback().
-   */
-  beginTransaction(): ITransaction;
-
-  /**
-   * Executes an async operation atomically inside a transaction with
-   * concurrency queueing. Automatically commits on success and rolls
-   * back on error.
+   * Executes an operation atomically. Store implementations may use
+   * synchronous or asynchronous queries, but transaction work is always async.
    */
   runInTransaction<T>(fn: () => Promise<T> | T): Promise<T>;
 
   // ---- Utility ----
   /** Wipe all data and reset ID counters. Used by seed command. */
-  clear(): void;
+  clear(): MaybePromise<void>;
 }

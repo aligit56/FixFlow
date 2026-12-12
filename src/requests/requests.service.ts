@@ -39,19 +39,19 @@ export class RequestsService {
     user: SafeUser,
     dto: CreateRequestDto,
   ): Promise<RequestDetailResponse> {
-    // 1. Verify category exists and is active
-    const category = this.store.findCategoryById(dto.categoryId);
-    if (!category || !category.isActive) {
-      throw new BadRequestException(
-        `Category with ID ${dto.categoryId} is invalid or inactive`,
-      );
-    }
-
     return this.store.runInTransaction(async () => {
+      // 1. Verify category exists and is active
+      const category = await this.store.findCategoryById(dto.categoryId);
+      if (!category || !category.isActive) {
+        throw new BadRequestException(
+          `Category with ID ${dto.categoryId} is invalid or inactive`,
+        );
+      }
+
       // 2. Enforce active requests limit (max 5 active requests per requester)
       // Active means any status other than CLOSED or CANCELLED
-      const allUserRequests = this.store
-        .findAllServiceRequests()
+      const allUserRequests = (await this.store
+        .findAllServiceRequests())
         .filter((r) => r.requesterId === user.id);
 
       const activeCount = allUserRequests.filter(
@@ -68,7 +68,7 @@ export class RequestsService {
 
       // 3. Create the service request record
       const now = new Date();
-      const newRequest = this.store.createServiceRequest({
+      const newRequest = await this.store.createServiceRequest({
         requesterId: user.id,
         title: dto.title.trim(),
         description: dto.description.trim(),
@@ -84,7 +84,7 @@ export class RequestsService {
       });
 
       // 4. Initialize status audit history
-      const historyEntry = this.store.createStatusHistory({
+      const historyEntry = await this.store.createStatusHistory({
         requestId: newRequest.id,
         oldStatus: null,
         newStatus: RequestStatus.OPEN,
@@ -107,11 +107,11 @@ export class RequestsService {
    * TECHNICIAN: assigned requests only
    * DISPATCHER: all requests
    */
-  findAll(
+  async findAll(
     user: SafeUser,
     query: QueryRequestsDto,
-  ): PaginatedRequestsResponse {
-    let requests = this.store.findAllServiceRequests();
+  ): Promise<PaginatedRequestsResponse> {
+    let requests = await this.store.findAllServiceRequests();
 
     // 1. Apply role-based scoping first
     if (user.role === UserRole.REQUESTER) {
@@ -165,10 +165,12 @@ export class RequestsService {
     const totalPages = total > 0 ? Math.ceil(total / limit) : 0;
 
     // 6. Enrich with category details
-    const items: RequestDetailResponse[] = pagedItems.map((r) => ({
-      ...r,
-      category: this.store.findCategoryById(r.categoryId),
-    }));
+    const items: RequestDetailResponse[] = await Promise.all(
+      pagedItems.map(async (r) => ({
+        ...r,
+        category: await this.store.findCategoryById(r.categoryId),
+      })),
+    );
 
     return {
       items,
@@ -183,8 +185,8 @@ export class RequestsService {
    * Retrieves single request details including category and status history.
    * Throws 404 if not found; 403 if unauthorized.
    */
-  findOne(user: SafeUser, id: number): RequestDetailResponse {
-    const request = this.store.findServiceRequestById(id);
+  async findOne(user: SafeUser, id: number): Promise<RequestDetailResponse> {
+    const request = await this.store.findServiceRequestById(id);
     if (!request) {
       throw new NotFoundException(`Service request with ID ${id} not found`);
     }
@@ -192,9 +194,9 @@ export class RequestsService {
     // Enforce role-based record ownership & assignment
     this.authzService.assertRequestAccess(user, request);
 
-    const category = this.store.findCategoryById(request.categoryId);
-    const history = this.store.findStatusHistoryByRequestId(request.id);
-    const assignments = this.store.findAssignmentsByRequestId(request.id);
+    const category = await this.store.findCategoryById(request.categoryId);
+    const history = await this.store.findStatusHistoryByRequestId(request.id);
+    const assignments = await this.store.findAssignmentsByRequestId(request.id);
 
     return {
       ...request,
@@ -219,7 +221,7 @@ export class RequestsService {
     }
 
     return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
+      const request = await this.store.findServiceRequestById(id);
       if (!request) {
         throw new NotFoundException(`Service request with ID ${id} not found`);
       }
@@ -237,14 +239,14 @@ export class RequestsService {
       // Validate new category if changing
       let category: Category | null = null;
       if (dto.categoryId !== undefined) {
-        category = this.store.findCategoryById(dto.categoryId);
+        category = await this.store.findCategoryById(dto.categoryId);
         if (!category || !category.isActive) {
           throw new BadRequestException(
             `Category with ID ${dto.categoryId} is invalid or inactive`,
           );
         }
       } else {
-        category = this.store.findCategoryById(request.categoryId);
+        category = await this.store.findCategoryById(request.categoryId);
       }
 
       const updateData: Partial<Omit<ServiceRequest, 'id'>> = {
@@ -258,12 +260,12 @@ export class RequestsService {
       if (dto.room !== undefined) updateData.room = dto.room.trim();
       if (dto.priority !== undefined) updateData.priority = dto.priority;
 
-      const updated = this.store.updateServiceRequest(id, updateData);
+      const updated = await this.store.updateServiceRequest(id, updateData);
       if (!updated) {
         throw new NotFoundException(`Service request with ID ${id} not found`);
       }
 
-      const history = this.store.findStatusHistoryByRequestId(id);
+      const history = await this.store.findStatusHistoryByRequestId(id);
 
       return {
         ...updated,
@@ -280,7 +282,7 @@ export class RequestsService {
    */
   async cancel(user: SafeUser, id: number): Promise<RequestDetailResponse> {
     return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
+      const request = await this.store.findServiceRequestById(id);
       if (!request) {
         throw new NotFoundException(`Service request with ID ${id} not found`);
       }
@@ -296,7 +298,7 @@ export class RequestsService {
       }
 
       const now = new Date();
-      const updated = this.store.updateServiceRequest(id, {
+      const updated = await this.store.updateServiceRequest(id, {
         status: RequestStatus.CANCELLED,
         updatedAt: now,
       });
@@ -306,7 +308,7 @@ export class RequestsService {
       }
 
       // Record status transition in audit history
-      this.store.createStatusHistory({
+      await this.store.createStatusHistory({
         requestId: id,
         oldStatus: RequestStatus.OPEN,
         newStatus: RequestStatus.CANCELLED,
@@ -315,8 +317,8 @@ export class RequestsService {
         createdAt: now,
       });
 
-      const category = this.store.findCategoryById(updated.categoryId);
-      const history = this.store.findStatusHistoryByRequestId(id);
+      const category = await this.store.findCategoryById(updated.categoryId);
+      const history = await this.store.findStatusHistoryByRequestId(id);
 
       return {
         ...updated,
@@ -330,9 +332,9 @@ export class RequestsService {
    * Returns current active workload count for a technician.
    * Workload = number of requests with status ASSIGNED or IN_PROGRESS.
    */
-  getTechnicianWorkload(technicianId: number): number {
-    return this.store
-      .findAllServiceRequests()
+  async getTechnicianWorkload(technicianId: number): Promise<number> {
+    return (await this.store
+      .findAllServiceRequests())
       .filter(
         (r) =>
           r.assignedTechnicianId === technicianId &&
@@ -352,7 +354,7 @@ export class RequestsService {
     dto: AssignTechnicianDto,
   ): Promise<RequestDetailResponse> {
     return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
+      const request = await this.store.findServiceRequestById(id);
       if (!request) {
         throw new NotFoundException(`Service request with ID ${id} not found`);
       }
@@ -363,7 +365,7 @@ export class RequestsService {
         );
       }
 
-      const technician = this.store.findUserById(dto.technicianId);
+      const technician = await this.store.findUserById(dto.technicianId);
       if (!technician) {
         throw new NotFoundException(
           `Technician with ID ${dto.technicianId} not found`,
@@ -380,7 +382,7 @@ export class RequestsService {
         );
       }
 
-      const activeWorkload = this.getTechnicianWorkload(technician.id);
+      const activeWorkload = await this.getTechnicianWorkload(technician.id);
       if (activeWorkload >= 3) {
         throw new ConflictException(
           'Technician has reached maximum active capacity (3 active jobs)',
@@ -388,20 +390,20 @@ export class RequestsService {
       }
 
       const now = new Date();
-      this.store.createAssignmentRecord({
+      await this.store.createAssignmentRecord({
         requestId: id,
         technicianId: technician.id,
         assignedById: user.id,
         assignedAt: now,
       });
 
-      const updated = this.store.updateServiceRequest(id, {
+      const updated = await this.store.updateServiceRequest(id, {
         assignedTechnicianId: technician.id,
         status: RequestStatus.ASSIGNED,
         updatedAt: now,
       });
 
-      this.store.createStatusHistory({
+      await this.store.createStatusHistory({
         requestId: id,
         oldStatus: RequestStatus.OPEN,
         newStatus: RequestStatus.ASSIGNED,
@@ -410,8 +412,8 @@ export class RequestsService {
         createdAt: now,
       });
 
-      const category = this.store.findCategoryById(updated!.categoryId);
-      const history = this.store.findStatusHistoryByRequestId(id);
+      const category = await this.store.findCategoryById(updated!.categoryId);
+      const history = await this.store.findStatusHistoryByRequestId(id);
 
       return {
         ...updated!,
@@ -428,7 +430,7 @@ export class RequestsService {
    */
   async start(user: SafeUser, id: number): Promise<RequestDetailResponse> {
     return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
+      const request = await this.store.findServiceRequestById(id);
       if (!request) {
         throw new NotFoundException(`Service request with ID ${id} not found`);
       }
@@ -442,12 +444,12 @@ export class RequestsService {
       }
 
       const now = new Date();
-      const updated = this.store.updateServiceRequest(id, {
+      const updated = await this.store.updateServiceRequest(id, {
         status: RequestStatus.IN_PROGRESS,
         updatedAt: now,
       });
 
-      this.store.createStatusHistory({
+      await this.store.createStatusHistory({
         requestId: id,
         oldStatus: RequestStatus.ASSIGNED,
         newStatus: RequestStatus.IN_PROGRESS,
@@ -456,8 +458,8 @@ export class RequestsService {
         createdAt: now,
       });
 
-      const category = this.store.findCategoryById(updated!.categoryId);
-      const history = this.store.findStatusHistoryByRequestId(id);
+      const category = await this.store.findCategoryById(updated!.categoryId);
+      const history = await this.store.findStatusHistoryByRequestId(id);
 
       return {
         ...updated!,
@@ -479,7 +481,7 @@ export class RequestsService {
     dto: ResolveRequestDto,
   ): Promise<RequestDetailResponse> {
     return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
+      const request = await this.store.findServiceRequestById(id);
       if (!request) {
         throw new NotFoundException(`Service request with ID ${id} not found`);
       }
@@ -493,13 +495,13 @@ export class RequestsService {
       }
 
       const now = new Date();
-      const updated = this.store.updateServiceRequest(id, {
+      const updated = await this.store.updateServiceRequest(id, {
         status: RequestStatus.RESOLVED,
         resolvedByTechnicianId: user.id,
         updatedAt: now,
       });
 
-      this.store.createStatusHistory({
+      await this.store.createStatusHistory({
         requestId: id,
         oldStatus: RequestStatus.IN_PROGRESS,
         newStatus: RequestStatus.RESOLVED,
@@ -508,8 +510,8 @@ export class RequestsService {
         createdAt: now,
       });
 
-      const category = this.store.findCategoryById(updated!.categoryId);
-      const history = this.store.findStatusHistoryByRequestId(id);
+      const category = await this.store.findCategoryById(updated!.categoryId);
+      const history = await this.store.findStatusHistoryByRequestId(id);
 
       return {
         ...updated!,
@@ -526,7 +528,7 @@ export class RequestsService {
    */
   async close(user: SafeUser, id: number): Promise<RequestDetailResponse> {
     return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
+      const request = await this.store.findServiceRequestById(id);
       if (!request) {
         throw new NotFoundException(`Service request with ID ${id} not found`);
       }
@@ -540,12 +542,12 @@ export class RequestsService {
       }
 
       const now = new Date();
-      const updated = this.store.updateServiceRequest(id, {
+      const updated = await this.store.updateServiceRequest(id, {
         status: RequestStatus.CLOSED,
         updatedAt: now,
       });
 
-      this.store.createStatusHistory({
+      await this.store.createStatusHistory({
         requestId: id,
         oldStatus: RequestStatus.RESOLVED,
         newStatus: RequestStatus.CLOSED,
@@ -554,8 +556,8 @@ export class RequestsService {
         createdAt: now,
       });
 
-      const category = this.store.findCategoryById(updated!.categoryId);
-      const history = this.store.findStatusHistoryByRequestId(id);
+      const category = await this.store.findCategoryById(updated!.categoryId);
+      const history = await this.store.findStatusHistoryByRequestId(id);
 
       return {
         ...updated!,
@@ -576,7 +578,7 @@ export class RequestsService {
     dto: ReopenRequestDto,
   ): Promise<RequestDetailResponse> {
     return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
+      const request = await this.store.findServiceRequestById(id);
       if (!request) {
         throw new NotFoundException(`Service request with ID ${id} not found`);
       }
@@ -594,8 +596,8 @@ export class RequestsService {
       // excluding the current request (r.id !== id) ensures total active requests
       // after reopening remain <= 5 while rejecting reopening if storage already
       // holds >= 5 other active requests.
-      const activeOtherCount = this.store
-        .findAllServiceRequests()
+      const activeOtherCount = (await this.store
+        .findAllServiceRequests())
         .filter(
           (r) =>
             r.requesterId === user.id &&
@@ -611,13 +613,13 @@ export class RequestsService {
       }
 
       const now = new Date();
-      const updated = this.store.updateServiceRequest(id, {
+      const updated = await this.store.updateServiceRequest(id, {
         status: RequestStatus.OPEN,
         assignedTechnicianId: null,
         updatedAt: now,
       });
 
-      this.store.createStatusHistory({
+      await this.store.createStatusHistory({
         requestId: id,
         oldStatus: RequestStatus.RESOLVED,
         newStatus: RequestStatus.OPEN,
@@ -626,8 +628,8 @@ export class RequestsService {
         createdAt: now,
       });
 
-      const category = this.store.findCategoryById(updated!.categoryId);
-      const history = this.store.findStatusHistoryByRequestId(id);
+      const category = await this.store.findCategoryById(updated!.categoryId);
+      const history = await this.store.findStatusHistoryByRequestId(id);
 
       return {
         ...updated!,
@@ -641,8 +643,8 @@ export class RequestsService {
    * Returns chronological status history for a request.
    * Enforces access control (Dispatcher sees all, Requester sees own, Technician sees assigned).
    */
-  getHistory(user: SafeUser, id: number): StatusHistory[] {
-    const request = this.store.findServiceRequestById(id);
+  async getHistory(user: SafeUser, id: number): Promise<StatusHistory[]> {
+    const request = await this.store.findServiceRequestById(id);
     if (!request) {
       throw new NotFoundException(`Service request with ID ${id} not found`);
     }
@@ -663,7 +665,7 @@ export class RequestsService {
     dto: SubmitFeedbackDto,
   ): Promise<Feedback> {
     return this.store.runInTransaction(async () => {
-      const request = this.store.findServiceRequestById(id);
+      const request = await this.store.findServiceRequestById(id);
       if (!request) {
         throw new NotFoundException(`Service request with ID ${id} not found`);
       }
@@ -683,7 +685,7 @@ export class RequestsService {
       }
 
       // 3. Prevent duplicate feedback
-      const existing = this.store.findFeedbackByRequestId(id);
+      const existing = await this.store.findFeedbackByRequestId(id);
       if (existing) {
         throw new ConflictException(
           `Feedback has already been submitted for request ${id}`,
@@ -699,7 +701,7 @@ export class RequestsService {
       }
 
       // 5. Store feedback atomically
-      const feedback = this.store.createFeedback({
+      const feedback = await this.store.createFeedback({
         requestId: id,
         requesterId: user.id,
         technicianId: techId,
@@ -719,8 +721,8 @@ export class RequestsService {
    * - Requester: can view feedback for their own requests only.
    * - Technician: can view feedback for requests they were assigned to or resolved.
    */
-  getFeedback(user: SafeUser, id: number): Feedback {
-    const request = this.store.findServiceRequestById(id);
+  async getFeedback(user: SafeUser, id: number): Promise<Feedback> {
+    const request = await this.store.findServiceRequestById(id);
     if (!request) {
       throw new NotFoundException(`Service request with ID ${id} not found`);
     }
@@ -744,7 +746,7 @@ export class RequestsService {
       }
     }
 
-    const feedback = this.store.findFeedbackByRequestId(id);
+    const feedback = await this.store.findFeedbackByRequestId(id);
     if (!feedback) {
       throw new NotFoundException(`Feedback for request ${id} not found`);
     }

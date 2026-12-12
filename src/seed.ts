@@ -16,9 +16,9 @@ async function runSeed() {
   const seedService = app.get(SeedService);
 
   console.log('Seeding FixFlow demonstration data...');
-  await seedService.seed(true, true);
+  await seedService.seed(false, true);
   console.log(
-    'Demonstration accounts, categories, and service requests seeded successfully.',
+    'Missing demonstration accounts, categories, and service requests seeded successfully.',
   );
 
   await app.close();

@@ -7,17 +7,17 @@
 ## 1. Test Suite Summary
 
 ```text
-PASS test/lifecycle-and-security.spec.ts (16 tests)
+PASS test/lifecycle-and-security.spec.ts (18 tests)
 PASS test/feedback-and-dashboards.spec.ts (35 tests)
-PASS test/dispatch-workflow.spec.ts (35 tests)
+PASS test/dispatch-workflow.spec.ts (34 tests)
 PASS test/requests-and-categories.spec.ts (32 tests)
 PASS test/auth.spec.ts (24 tests)
-PASS test/app.spec.ts (23 tests)
+PASS test/app.spec.ts (25 tests)
 
 Test Suites: 6 passed, 6 total
-Tests:       165 passed, 165 total
+Tests:       168 passed, 168 total
 Snapshots:   0 total
-Time:        ~70.3 s
+Time:        80.536 s
 ```
 
 ---
@@ -26,13 +26,13 @@ Time:        ~70.3 s
 
 | Suite File | Scope | Test Count | Key Scenarios Covered |
 |---|---|---|---|
-| `test/app.spec.ts` | Phase 1 Foundation | 23 | Health response envelope, module compilation, `FIXFLOW_STORE` injection, store swappability test, representative demo request seeding, global `ValidationPipe` whitelist rejection, DTO transformations. |
+| `test/app.spec.ts` | Phase 1 Foundation | 25 | Health response envelope, module compilation, `FIXFLOW_STORE` injection, store swappability test, representative demo request seeding, global `ValidationPipe` whitelist rejection, DTO transformations. |
 | `test/auth.spec.ts` | Phase 2 Auth & RBAC | 24 | User registration, email normalization, duplicate email rejection (409), password hashing, login credential verification, JWT issuance, `JwtAuthGuard` (401), role-based permissions (`RolesGuard`), profile inspection (`GET /api/auth/me`). |
 | `test/requests-and-categories.spec.ts` | Phase 3 Catalog & Requests | 32 | Category CRUD, case-insensitive uniqueness, soft deactivation, request creation, max 5 active requests per requester limit, role-scoped search, filters, pagination, request editing, and cancellation. |
 | `test/dispatch-workflow.spec.ts` | Phase 4 Dispatch Workflow | 34 | Technician assignment by dispatcher, category compatibility, technician capacity limit (max 3 active jobs), start work (`IN_PROGRESS`), resolve with note, requester close (`CLOSED`), requester reopen (`OPEN`), reopening capacity fixture checks, and status history audit trail. |
 | `test/feedback-and-dashboards.spec.ts` | Phase 5 Feedback & Reports | 35 | Requester feedback submission on closed requests, rating range 1-5, duplicate feedback rejection, rating attribution to final resolving technician, requester dashboard, technician dashboard, dispatcher dashboard, universal `/api/dashboard`. |
-| `test/lifecycle-and-security.spec.ts` | Phase 6 Security & Hardening | 16 | Request logging middleware, `X-Request-Id` generation and propagation, global response envelope (`{ success: true, data, requestId }`), lifecycle pipeline evidence (success, auth 401 failure, validation 400 failure), end-to-end acceptance scenarios A through J. |
-| **TOTAL** | | **165** | **100% Passing** |
+| `test/lifecycle-and-security.spec.ts` | Phase 6 Security & Hardening | 18 | Request logging middleware, `X-Request-Id` generation and propagation, global response envelope (`{ success: true, data, requestId }`), lifecycle pipeline evidence (success, auth 401 failure, validation 400 failure), end-to-end acceptance scenarios A through J. |
+| **TOTAL** | | **168** | **100% Passing** |
 
 ---
 
@@ -57,7 +57,7 @@ Time:        ~70.3 s
 ## 4. How to Execute Tests
 
 ```powershell
-# Run the complete test suite (165 tests)
+# Run the complete test suite (168 tests)
 npm test
 
 # Run tests with detailed code coverage

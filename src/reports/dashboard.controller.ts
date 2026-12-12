@@ -27,7 +27,7 @@ export class DashboardController {
   @Get()
   getDashboard(
     @CurrentUser() user: SafeUser,
-  ): RequesterDashboard | TechnicianDashboard | DispatcherDashboard {
+  ): Promise<RequesterDashboard | TechnicianDashboard | DispatcherDashboard> {
     return this.reportsService.getDashboard(user);
   }
 }

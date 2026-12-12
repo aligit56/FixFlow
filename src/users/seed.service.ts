@@ -15,8 +15,7 @@ export class SeedService implements OnModuleInit {
   ) {}
 
   /**
-   * Automatically seeds initial accounts and categories when the server boots,
-   * guaranteeing that the in-memory store contains demo data in the same process.
+   * Automatically seeds initial accounts and categories when the server boots.
    */
   async onModuleInit() {
     const autoSeed =
@@ -40,48 +39,68 @@ export class SeedService implements OnModuleInit {
       return;
     }
 
+    await this.store.runInTransaction(() =>
+      this.seedWithinTransaction(force, includeDemoRequests),
+    );
+  }
+
+  private async seedWithinTransaction(
+    force: boolean,
+    includeDemoRequests: boolean,
+  ): Promise<void> {
     if (force) {
-      this.store.clear();
+      await this.store.clear();
       this.logger.log('Storage cleared for fresh seeding.');
     }
 
-    // 1. Seed Categories if none exist
-    let categories = this.store.findAllCategories();
-    if (categories.length === 0) {
-      this.store.createCategory({
+    // 1. Add any missing standard categories
+    let categories = await this.store.findAllCategories();
+    const standardCategories = [
+      {
         name: 'Electrical',
         description:
           'Electrical wiring, switches, lighting, and power outlets',
-        isActive: true,
-      }); // ID: 1
-
-      this.store.createCategory({
+      },
+      {
         name: 'Plumbing',
-        description:
-          'Water pipes, drainage, washrooms, and leakage repairs',
-        isActive: true,
-      }); // ID: 2
-
-      this.store.createCategory({
+        description: 'Water pipes, drainage, washrooms, and leakage repairs',
+      },
+      {
         name: 'IT Support',
-        description:
-          'Campus networks, projectors, WiFi, and lab workstations',
-        isActive: true,
-      }); // ID: 3
-
-      this.store.createCategory({
+        description: 'Campus networks, projectors, WiFi, and lab workstations',
+      },
+      {
         name: 'Furniture',
-        description:
-          'Desks, chairs, whiteboards, and door/window fittings',
-        isActive: true,
-      }); // ID: 4
-
-      categories = this.store.findAllCategories();
-      this.logger.log(`Seeded ${categories.length} categories.`);
+        description: 'Desks, chairs, whiteboards, and door/window fittings',
+      },
+    ];
+    for (const standardCategory of standardCategories) {
+      const exists = categories.some(
+        (category) =>
+          category.name.trim().toLowerCase() ===
+          standardCategory.name.toLowerCase(),
+      );
+      if (!exists) {
+        await this.store.createCategory({
+          ...standardCategory,
+          isActive: true,
+        });
+      }
     }
+    categories = await this.store.findAllCategories();
+    const categoryId = (name: string): number => {
+      const category = categories.find(
+        (item) => item.name.trim().toLowerCase() === name.toLowerCase(),
+      );
+      if (!category) {
+        throw new Error(`Cannot seed demo data: missing ${name} category`);
+      }
+      return category.id;
+    };
+    this.logger.log(`Verified ${categories.length} categories.`);
 
     // 2. Seed Users if none exist
-    const users = this.store.findAllUsers();
+    const users = await this.store.findAllUsers();
     if (users.length === 0) {
       const demoPassword = this.configService.get<string>(
         'DEMO_PASSWORD',
@@ -90,7 +109,7 @@ export class SeedService implements OnModuleInit {
       const passwordHash = await bcrypt.hash(demoPassword, 10);
 
       // Requesters (2)
-      this.store.createUser({
+      await this.store.createUser({
         fullName: 'Requester One',
         email: 'requester1@fixflow.com',
         passwordHash,
@@ -99,7 +118,7 @@ export class SeedService implements OnModuleInit {
         createdAt: new Date(),
       }); // ID: 1
 
-      this.store.createUser({
+      await this.store.createUser({
         fullName: 'Requester Two',
         email: 'requester2@fixflow.com',
         passwordHash,
@@ -109,35 +128,35 @@ export class SeedService implements OnModuleInit {
       }); // ID: 2
 
       // Technicians (3) with supported categories
-      this.store.createUser({
+      await this.store.createUser({
         fullName: 'Technician Electrical & IT',
         email: 'tech1@fixflow.com',
         passwordHash,
         role: UserRole.TECHNICIAN,
-        supportedCategoryIds: [1, 3], // Electrical, IT Support
+        supportedCategoryIds: [categoryId('Electrical'), categoryId('IT Support')],
         createdAt: new Date(),
       }); // ID: 3
 
-      this.store.createUser({
+      await this.store.createUser({
         fullName: 'Technician Plumbing & Furniture',
         email: 'tech2@fixflow.com',
         passwordHash,
         role: UserRole.TECHNICIAN,
-        supportedCategoryIds: [2, 4], // Plumbing, Furniture
+        supportedCategoryIds: [categoryId('Plumbing'), categoryId('Furniture')],
         createdAt: new Date(),
       }); // ID: 4
 
-      this.store.createUser({
+      await this.store.createUser({
         fullName: 'Technician Electrical & Plumbing',
         email: 'tech3@fixflow.com',
         passwordHash,
         role: UserRole.TECHNICIAN,
-        supportedCategoryIds: [1, 2], // Electrical, Plumbing
+        supportedCategoryIds: [categoryId('Electrical'), categoryId('Plumbing')],
         createdAt: new Date(),
       }); // ID: 5
 
       // Dispatcher (1)
-      this.store.createUser({
+      await this.store.createUser({
         fullName: 'Campus Facilities Dispatcher',
         email: 'dispatcher@fixflow.com',
         passwordHash,
@@ -157,19 +176,19 @@ export class SeedService implements OnModuleInit {
       typeof this.store.createStatusHistory === 'function' &&
       typeof this.store.createAssignmentRecord === 'function' &&
       typeof this.store.createFeedback === 'function' &&
-      this.store.findAllServiceRequests().length === 0
+      (await this.store.findAllServiceRequests()).length === 0
     ) {
-      this.seedRepresentativeRequests();
+      await this.seedRepresentativeRequests();
     }
   }
 
-  private seedRepresentativeRequests(): void {
-    const requester1 = this.store.findUserByEmail('requester1@fixflow.com');
-    const requester2 = this.store.findUserByEmail('requester2@fixflow.com');
-    const technician1 = this.store.findUserByEmail('tech1@fixflow.com');
-    const technician2 = this.store.findUserByEmail('tech2@fixflow.com');
-    const dispatcher = this.store.findUserByEmail('dispatcher@fixflow.com');
-    const categories = this.store.findAllCategories();
+  private async seedRepresentativeRequests(): Promise<void> {
+    const requester1 = await this.store.findUserByEmail('requester1@fixflow.com');
+    const requester2 = await this.store.findUserByEmail('requester2@fixflow.com');
+    const technician1 = await this.store.findUserByEmail('tech1@fixflow.com');
+    const technician2 = await this.store.findUserByEmail('tech2@fixflow.com');
+    const dispatcher = await this.store.findUserByEmail('dispatcher@fixflow.com');
+    const categories = await this.store.findAllCategories();
     const categoryId = (name: string): number => {
       const category = categories.find((item) => item.name === name);
       if (!category) {
@@ -301,17 +320,18 @@ export class SeedService implements OnModuleInit {
     ];
 
     for (const example of examples) {
-      const request = this.store.createServiceRequest(example.data);
+      const request = await this.store.createServiceRequest(example.data);
       let previousStatus: RequestStatus | null = null;
       const duration =
         example.data.updatedAt.getTime() - example.data.createdAt.getTime();
       const transitionInterval =
         duration / Math.max(example.transitions.length - 1, 1);
-      example.transitions.forEach((transition, index) => {
+      for (let index = 0; index < example.transitions.length; index += 1) {
+        const transition = example.transitions[index];
         const transitionAt = new Date(
           example.data.createdAt.getTime() + index * transitionInterval,
         );
-        this.store.createStatusHistory({
+        await this.store.createStatusHistory({
           requestId: request.id,
           oldStatus: previousStatus,
           newStatus: transition.status,
@@ -327,7 +347,7 @@ export class SeedService implements OnModuleInit {
               'Cannot seed assignment history without an assigned technician',
             );
           }
-          this.store.createAssignmentRecord({
+          await this.store.createAssignmentRecord({
             requestId: request.id,
             technicianId: assignedTechnicianId,
             assignedById: dispatcher.id,
@@ -335,10 +355,10 @@ export class SeedService implements OnModuleInit {
           });
         }
         previousStatus = transition.status;
-      });
+      }
 
       if (request.status === RequestStatus.CLOSED) {
-        this.store.createFeedback({
+        await this.store.createFeedback({
           requestId: request.id,
           requesterId: requester2.id,
           technicianId: technician2.id,

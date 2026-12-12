@@ -23,13 +23,15 @@ Campus members submit service requests (broken projector, leaking pipe, electric
 | **bcrypt** | Secure salt-and-hash password storage |
 | **class-validator** | DTO input validation & constraints |
 | **class-transformer** | Payload transformation & email normalization |
+| **PostgreSQL (`pg`)** | Durable relational persistence and atomic transactions |
 | **Jest + Supertest** | Automated unit, integration, and E2E testing |
-| **In-Memory Store** | Custom token-injected data store (`FIXFLOW_STORE`) |
+| **Storage abstraction** | PostgreSQL at runtime; in-memory provider for isolated tests |
 
 ## Prerequisites
 
 - **Node.js** ≥ 20 (tested with v24.19.0)
 - **npm** ≥ 10 (tested with v11.17.0)
+- **PostgreSQL** (create an empty `fixflow` database before starting the API)
 - **Git** (version control)
 
 ## Installation & Setup
@@ -43,6 +45,10 @@ npm install
 
 # Copy environment template
 copy .env.example .env
+
+# In pgAdmin/psql, create an empty database named fixflow:
+# CREATE DATABASE fixflow;
+# Then edit .env and set DATABASE_URL for your local PostgreSQL server
 ```
 
 ### Environment Configuration (`.env`)
@@ -51,10 +57,17 @@ copy .env.example .env
 |----------|-------------|---------|
 | `PORT` | HTTP port the server listens on | `3000` |
 | `NODE_ENV` | Environment mode | `development` |
+| `STORAGE_DRIVER` | Runtime storage provider (`postgres` or `memory`) | `postgres` |
+| `DATABASE_URL` | PostgreSQL connection string for the pre-created `fixflow` database | *(Required for PostgreSQL)* |
 | `JWT_SECRET` | **Required** secret key used to sign/verify JWT tokens (no hardcoded fallback) | *(Required in `.env`)* |
 | `JWT_EXPIRY` | Token lifespan | `1h` |
 | `DEMO_PASSWORD` | Default password for seeded accounts | `Password123` |
 | `AUTO_SEED` | Auto-seed categories, users, and representative requests on server start | `true` |
+
+On startup, FixFlow applies the versioned SQL migration in
+`database/migrations/001_initial_schema.sql`. The PostgreSQL database itself must
+already exist. Keep the real connection string in `.env`; do not commit it.
+Jest always selects the in-memory provider and does not connect to PostgreSQL.
 
 ## Running the Application
 
@@ -68,7 +81,7 @@ npm run build
 # Start production server
 npm run start:prod
 
-# Run all automated tests (167 tests)
+# Run all automated tests
 npm test
 
 # Run tests with code coverage
@@ -104,7 +117,7 @@ FixFlow defines three system roles:
 
 ## Demonstration Accounts
 
-When the server starts with `AUTO_SEED=true`, the following demo accounts are immediately available in memory:
+When the server starts with `AUTO_SEED=true`, the following demo accounts are stored in PostgreSQL (or in memory when explicitly selected):
 
 > **Default Password for all seeded accounts:** `Password123`
 
@@ -126,7 +139,7 @@ When the server starts with `AUTO_SEED=true`, the following demo accounts are im
 | `3` | IT Support | Campus networks, projectors, WiFi, and lab workstations | `true` |
 | `4` | Furniture | Desks, chairs, whiteboards, and door/window fittings | `true` |
 
-Automatic startup seeding also creates five representative requests across the `OPEN`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, and `CLOSED` states, with status history, assignment records, and one sample feedback entry. `npm run seed` resets the in-memory data and creates the same demo data.
+Automatic startup seeding also creates five representative requests across the `OPEN`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, and `CLOSED` states, with status history, assignment records, and one sample feedback entry. `npm run seed` safely adds missing demo data without truncating existing database records.
 
 ---
 
@@ -481,7 +494,7 @@ Technician acceptance and rejection are optional workflow extensions. Rejection 
 | **Resolution Note** | Requires **20 to 1000** characters describing the work performed. | `POST /api/requests/:id/resolve` |
 | **Reopen Reason** | Requires **10 to 500** characters explaining why the issue is not fixed. | `POST /api/requests/:id/reopen` |
 | **Feedback Attribution** | `resolvedByTechnicianId` is recorded on resolution and preserved across closing. | `POST /api/requests/:id/resolve` |
-| **Transaction Isolation** | Deep-clone snapshot isolation and `AsyncMutex` serialization prevents race conditions (concurrent assignments exceeding capacity or simultaneous status edits). | `InMemoryStore.runInTransaction` |
+| **Transaction Isolation** | PostgreSQL transactions acquire a database advisory lock before check-and-update workflows, so concurrent API instances cannot over-assign technicians or exceed requester limits; failures roll back all writes. | `PostgresStore.runInTransaction` |
 
 ---
 
@@ -714,17 +727,36 @@ FixFlow includes a complete, production-grade Postman Collection v2.1 and local 
 You can execute the entire Postman collection against the local API with automated assertions via **Newman**:
 
 ```powershell
-# Option 1: Using the automated background runner script (starts server, runs Newman, stops server)
+# Convenience runner: uses the DATABASE_URL from .env and port 3000
 powershell -ExecutionPolicy Bypass -File scripts/run-postman-tests.ps1
 
-# Option 2: Running directly via npm (when the FixFlow server is already running)
+# Run against an already-running API
 npm run test:postman
 ```
 
+The collection creates and updates records. For a safe isolated run, create a
+fresh disposable PostgreSQL database in pgAdmin, set `DATABASE_URL` in the
+server process to that database (leave `.env` pointing to your normal `fixflow`
+database), and start the API on port 3001:
+
+```powershell
+# In the API terminal; enter the local test-database URL without sharing it
+$env:PORT = "3001"
+$env:DATABASE_URL = "postgresql://<local-user>:<local-password>@localhost:5432/<fresh-test-database>"
+npm run start:dev
+
+# In a second terminal
+npm run test:postman -- --env-var "baseUrl=http://localhost:3001/api"
+```
+
+The completed `fixflow_postman` database already contains the last test run;
+use a new empty test database for another full run rather than dropping or
+resetting `fixflow`.
+
 **Newman Test Results:**
-- **65 requests** executed across 13 folders
+- **66 requests** executed across 13 folders
 - **100 assertions** evaluated with **0 failures**
-- Total execution time: **~6.9 seconds**
+- Total execution time: **10.6 seconds**
 - Complete execution log in `docs/postman-test-report.md`.
 
 ---
@@ -735,7 +767,7 @@ Detailed engineering documentation is available in the `docs/` directory:
 - [requirements-audit.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/requirements-audit.md) — 100-mark rubric audit mapping all 32 assessable requirements.
 - [api-inventory.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/api-inventory.md) — Complete endpoint catalog with DTOs, parameters, and status codes.
 - [security-audit.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/security-audit.md) — RBAC, ownership checks, password hashing, and dependency vulnerability report.
-- [test-summary.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/test-summary.md) — Comprehensive breakdown of all 165 automated Jest/Supertest tests.
+- [test-summary.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/test-summary.md) — Comprehensive breakdown of all 168 automated Jest/Supertest tests.
 - [implementation-evidence.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/implementation-evidence.md) — Live API checks and implementation verification evidence.
 - [postman-test-report.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/postman-test-report.md) — Full Newman CLI execution output and test metrics.
 - [api-documentation.md](file:///C:/Users/Ali/Desktop/FixFlow/docs/api-documentation.md) — Complete REST API reference manual.
@@ -829,8 +861,9 @@ FixFlow/
 │   │   ├── utils/
 │   │   │   └── user.util.ts       # sanitizeUser() helper
 │   │   └── index.ts
-│   ├── storage/                   # In-memory storage & transaction engine
-│   │   ├── in-memory.store.ts     # InMemoryStore with transactions & AsyncMutex
+│   ├── storage/                   # Storage abstraction and providers
+│   │   ├── in-memory.store.ts     # In-memory test provider
+│   │   ├── postgres.store.ts      # PostgreSQL queries, migrations & transactions
 │   │   ├── storage.module.ts      # @Global() module providing FIXFLOW_STORE
 │   │   ├── store.interface.ts     # IFixFlowStore & ITransaction contracts
 │   │   ├── store.token.ts         # FIXFLOW_STORE injection token constant
@@ -844,15 +877,18 @@ FixFlow/
 │   ├── requirements-audit.md      # Line-by-line 100-mark rubric audit (32/32 PASS)
 │   ├── api-inventory.md           # Complete catalog of all endpoints, DTOs & status codes
 │   ├── security-audit.md          # RBAC, ownership, JWT, sanitization & npm audit report
-│   ├── test-summary.md            # Execution breakdown of all 165 automated tests
-│   ├── postman-test-report.md     # Newman CLI execution results (65/65 requests, 100/100 assertions)
+│   ├── test-summary.md            # Execution breakdown of all 168 automated tests
+│   ├── postman-test-report.md     # Newman CLI execution results (66/66 requests, 100/100 assertions)
 │   ├── api-documentation.md       # Comprehensive REST API reference manual
 │   └── demo-guide.md              # University project viva guide and likely questions & answers
 ├── postman/                       # Postman Collection & Environment (Phase 7)
-│   ├── FixFlow.postman_collection.json # 65 requests across 13 organized folders
+│   ├── FixFlow.postman_collection.json # 66 requests across 13 organized folders
 │   └── FixFlow.local.postman_environment.json # Environment configuration (baseUrl: http://localhost:3000/api)
 ├── scripts/                       # Automated runner scripts
 │   └── run-postman-tests.ps1      # Background server starter, Newman test runner & clean stopper
+├── database/
+│   └── migrations/
+│       └── 001_initial_schema.sql # Relational schema for FixFlow domain entities
 ├── test/
 │   ├── app.spec.ts                # Phase 1 tests (22 tests)
 │   ├── auth.spec.ts               # Phase 2 tests (24 tests covering 16 scenarios)
@@ -883,11 +919,12 @@ FixFlow/
 - [x] **Phase 7: Postman Collection, Automated API Testing & Final Documentation** (Completed)
 - [x] **Phase 8: Final Packaging & Submission Verification** (Completed)
 - [x] **Phase 9: Final Independent Compliance Audit, Security/DTO Hardening & Submission Package** (Completed)
+- [x] **Phase 10: PostgreSQL Persistence & Database Integration** (verified locally; compare against the original Assignment 2 schema if available)
 
 ---
 
 ## Known Limitations & Acknowledgements
 
-- **In-Memory Persistence:** Data is stored in RAM via `InMemoryStore` (`FIXFLOW_STORE`) and resets when the server restarts. Running `npm run seed` in a separate process verifies standalone seeding, while restarting the server restores the initial seeded dataset in the running process.
+- **Database configuration:** Runtime startup requires an existing PostgreSQL database and a valid `DATABASE_URL`. Set `STORAGE_DRIVER=memory` only when intentionally running without persistence.
 - **Reopening Capacity Rule:** `RESOLVED` is an active status, so reopening a `RESOLVED` request checks whether other active requests for that requester are `< 5` (keeping total active requests ≤ 5 while rejecting reopening if `>= 5` other active requests exist).
 - **AI Assistance & External Tools Acknowledgement:** Developed using NestJS, TypeScript, Passport/JWT, `bcrypt`, `class-validator`, `class-transformer`, Jest, Supertest, and Newman. AI tools (**Antigravity** and **ChatGPT**) were used for planning, architecture review, security/validation auditing, and test scaffolding; all code and tests were reviewed, executed, and verified locally.

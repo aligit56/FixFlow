@@ -27,7 +27,7 @@ FixFlow is partitioned into distinct NestJS feature modules:
 - `RequestsModule`: Complete maintenance ticket lifecycle and feedback.
 - `ReportsModule`: Role-scoped dashboards and analytics.
 - `LifecycleModule`: Instrumented cross-cutting demonstration.
-- `StorageModule`: In-memory data layer and transaction manager.
+- `StorageModule`: PostgreSQL data layer and transaction manager (in-memory in Jest).
 
 ### B. Custom Injection Token (`FIXFLOW_STORE`)
 To prevent vendor lock-in and satisfy academic grading criteria, storage is accessed through a custom injection token:
@@ -37,7 +37,7 @@ To prevent vendor lock-in and satisfy academic grading criteria, storage is acce
 This allows swapping the storage implementation (e.g. from in-memory to PostgreSQL or Prisma) with **zero modifications** to controller or service business logic.
 
 ### C. Concurrency & Mutex
-In-memory operations use an `AsyncMutex` and deep-clone snapshot isolation (`store.runInTransaction`). Simultaneous competing requests (such as two dispatchers assigning the last technician slot or concurrent duplicate registrations) are serialized and rolled back cleanly upon error.
+PostgreSQL operations use a transaction-scoped advisory lock (`store.runInTransaction`). Simultaneous competing requests (such as two dispatchers assigning the last technician slot or duplicate registrations) are serialized across API instances and rolled back cleanly upon error.
 
 ---
 
@@ -67,13 +67,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-postman-te
 ```
 Run the entire line from the FixFlow repository root. Include `powershell.exe -` at the beginning; typing only `ExecutionPolicy Bypass ...` causes the error shown in the screenshot.
 
+The included runner uses the `DATABASE_URL` from `.env` and port 3000. For an
+isolated rerun, follow the test-database instructions in the README and use a
+fresh disposable database; `fixflow_postman` already contains the completed
+run's data. Do not drop or reset the regular `fixflow` database.
+
 Show the examiner:
-- **65 requests** executed across 13 folders.
+- **66 requests** executed across 13 folders.
 - **100 assertions** passed with **0 failures**.
-- Execution finishes in under 10 seconds.
+- The verified run completed in **10.6 seconds**.
 
 ### Step 3: Walk Through the Complete Request Lifecycle in Postman
-For a manual walkthrough in the Postman app:
+For a manual walkthrough in the Postman app, use a disposable database as
+described in the README. If the isolated API is running on port 3001, set the
+Postman environment's `baseUrl` to `http://localhost:3001/api`; the imported
+environment defaults to port 3000.
 - Keep the API server from Step 1 running. Check `http://localhost:3000/api/health` in Postman using `Diagnostic Health Check`.
 - In the Postman VS Code extension sidebar, select **Import** → **File**. Choose `C:\Users\Ali\Desktop\FixFlow\postman\FixFlow.postman_collection.json`. Repeat the import for `C:\Users\Ali\Desktop\FixFlow\postman\FixFlow.local.postman_environment.json`; these are two separate JSON files.
 - If **File** closes without adding the collection, choose **Import** → **Folder**, select `C:\Users\Ali\Desktop\FixFlow\postman`, check `FixFlow.postman_collection.json` in the import list, then click **Import**. Avoid selecting the environment again if it is already present.
@@ -111,8 +119,8 @@ For a manual walkthrough in the Postman app:
 ### Q2: What is `FIXFLOW_STORE` and why did you use a custom token?
 **Answer:** In NestJS, dependency injection usually resolves classes by their constructor type. However, for an abstraction like `IFixFlowStore` (an interface), TypeScript interfaces disappear at runtime. Using a string/symbol injection token (`FIXFLOW_STORE`) enables binding any implementation to the contract. We proved this in `test/app.spec.ts` by replacing the store with a fake test store without changing any service code.
 
-### Q3: How do you prevent race conditions with in-memory storage?
-**Answer:** Node.js runs on a single event loop, but asynchronous I/O across `await` boundaries can interleave competing requests. We implemented an `AsyncMutex` in `InMemoryStore`. Any state-mutating operation runs inside `runInTransaction()`, which acquires the mutex, creates a deep-clone snapshot, executes the logic, and releases the mutex. If an error occurs, it rolls back to the snapshot, ensuring no partial or dirty state is saved.
+### Q3: How do you prevent race conditions with PostgreSQL storage?
+**Answer:** Every multi-step write runs in a PostgreSQL transaction and acquires the same transaction-scoped advisory lock before checking state. The lock coordinates competing API instances, while database constraints enforce unique emails, category names, and one feedback record per request. Any failed workflow rolls back its data and audit records together.
 
 ### Q4: How is Role-Based Access Control (RBAC) enforced?
 **Answer:** We use a two-tier defense:

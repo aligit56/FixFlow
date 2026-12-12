@@ -11,14 +11,15 @@ FixFlow follows NestJS separation of concerns across `AppModule`, `StorageModule
 
 - **Controllers** (`*.controller.ts`) handle HTTP routing, status codes (`201` creates, `200` reads/actions), `@UseGuards(...)`, and `ParseIntPipe` route parameter validation.
 - **Services** (`*.service.ts`) hold all business rules, state-machine checks, capacity limits (`5` active requests/requester, `3` active jobs/technician), and record ownership via `AuthorizationService`. Services never store request-specific state in mutable singleton fields.
-- **Storage Abstraction (`FIXFLOW_STORE`):** `StorageModule` binds the `FIXFLOW_STORE` injection token to `InMemoryStore` implementing `IFixFlowStore`. Dependent services receive it via constructor injection (`@Inject(FIXFLOW_STORE)`). Swapping `FIXFLOW_STORE` with a fake provider (`overrideProvider(FIXFLOW_STORE).useValue(fakeStore)`) in `test/app.spec.ts` executes `CategoriesService.findAllActive()` cleanly without modifying any business-service code.
+- **Storage Abstraction (`FIXFLOW_STORE`):** `StorageModule` binds the `FIXFLOW_STORE` injection token to `PostgresStore` at runtime and to `InMemoryStore` in Jest. Both implement the same sync/async-compatible `IFixFlowStore` contract, and services await all storage operations. Swapping the provider with a fake in `test/app.spec.ts` still exercises business logic without changing it.
+- **Relational schema:** `database/migrations/001_initial_schema.sql` creates users, supported technician categories, categories, service requests, status history, assignment records, and feedback with foreign keys, uniqueness rules, checks, and query indexes. The versioned migration is applied transactionally at application startup.
 
 ---
 
 ## 2. Authentication, Authorization & Concurrency Strategy
 
 - **JWT & RBAC:** `AuthModule` and `JwtStrategy` require `JWT_SECRET` from `ConfigService` (failing fast at startup if missing/blank). Passwords are hashed with `bcrypt` (10 rounds, never trimmed or exposed). `@Roles(...)` + `RolesGuard` enforce role permissions (`REQUESTER`, `TECHNICIAN`, `DISPATCHER`), while `AuthorizationService` enforces record ownership and technician assignment before revealing state-specific details (returning `403` for existing unauthorized records, `404` when missing).
-- **Concurrency & Atomic Transactions:** `InMemoryStore.runInTransaction()` acquires an `AsyncMutex` lock so only one check-and-update operation executes at a time in the single-process Node.js runtime, snapshots all arrays/counters, commits on success, or rolls back on any thrown exception—preventing race conditions near capacity limits and leaving zero dirty history on failure.
+- **Concurrency & Atomic Transactions:** `PostgresStore.runInTransaction()` runs all participating queries on one PostgreSQL client, under a transaction-scoped advisory lock shared across API instances. Success commits; any thrown error rolls back request changes and their audit records. Jest continues to test the in-memory provider's mutex and rollback implementation.
 
 ---
 

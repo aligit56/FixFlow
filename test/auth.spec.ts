@@ -440,9 +440,9 @@ describe('Phase 2 — Authentication and Role Authorization', () => {
       expect(conflictCount).toBe(4);
 
       // Store must contain only 1 user with this email
-      const allMatches = store
-        .findAllUsers()
-        .filter((u) => u.email === targetEmail);
+      const allMatches = (await store.findAllUsers()).filter(
+        (u) => u.email === targetEmail,
+      );
       expect(allMatches.length).toBe(1);
     });
   });

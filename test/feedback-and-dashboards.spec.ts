@@ -6,7 +6,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { FIXFLOW_STORE, IFixFlowStore } from '../src/storage';
+import { FIXFLOW_STORE, InMemoryStore } from '../src/storage';
 import { RequestPriority, RequestStatus, UserRole } from '../src/shared/enums';
 import { SeedService } from '../src/users/seed.service';
 
@@ -15,7 +15,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
 
   let app: INestApplication;
   let server: any;
-  let store: IFixFlowStore;
+  let store: InMemoryStore;
   let seedService: SeedService;
 
   let dispatcherToken: string;
@@ -42,7 +42,7 @@ describe('Phase 5 — Feedback, Ratings, Dashboards & Metrics', () => {
     await app.init();
 
     server = app.getHttpAdapter().getInstance();
-    store = moduleFixture.get<IFixFlowStore>(FIXFLOW_STORE);
+    store = moduleFixture.get<InMemoryStore>(FIXFLOW_STORE);
     seedService = moduleFixture.get<SeedService>(SeedService);
 
     await seedService.seed(true);

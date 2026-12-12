@@ -28,8 +28,8 @@ export class ReportsService {
    * Generates dashboard metrics for an authenticated Requester.
    * Scoped strictly to requests submitted by the authenticated user.
    */
-  getRequesterDashboard(user: SafeUser): RequesterDashboard {
-    const allRequests = this.store.findAllServiceRequests();
+  async getRequesterDashboard(user: SafeUser): Promise<RequesterDashboard> {
+    const allRequests = await this.store.findAllServiceRequests();
     const myRequests = allRequests.filter((r) => r.requesterId === user.id);
 
     const byStatus: Record<RequestStatus, number> = {
@@ -60,7 +60,7 @@ export class ReportsService {
 
       // Check feedback on closed requests
       if (req.status === RequestStatus.CLOSED) {
-        const fb = this.store.findFeedbackByRequestId(req.id);
+        const fb = await this.store.findFeedbackByRequestId(req.id);
         if (fb) {
           feedbackSubmitted++;
         } else {
@@ -99,8 +99,8 @@ export class ReportsService {
    * Generates dashboard metrics for an authenticated Technician.
    * Scoped strictly to work assigned to or resolved by the technician.
    */
-  getTechnicianDashboard(user: SafeUser): TechnicianDashboard {
-    const allRequests = this.store.findAllServiceRequests();
+  async getTechnicianDashboard(user: SafeUser): Promise<TechnicianDashboard> {
+    const allRequests = await this.store.findAllServiceRequests();
 
     let assigned = 0;
     let inProgress = 0;
@@ -123,7 +123,7 @@ export class ReportsService {
     const availableCapacity = Math.max(0, maxCapacity - activeWorkload);
     const totalCompleted = resolved + closed;
 
-    const feedbacks = this.store.findFeedbackByTechnicianId(user.id);
+    const feedbacks = await this.store.findFeedbackByTechnicianId(user.id);
     const feedbackCount = feedbacks.length;
     const averageRating =
       feedbackCount > 0
@@ -160,11 +160,14 @@ export class ReportsService {
    * Generates system-wide dashboard metrics for a Dispatcher.
    * Aggregates request counts, category statistics, and individual technician performance.
    */
-  getDispatcherDashboard(): DispatcherDashboard {
-    const allRequests = this.store.findAllServiceRequests();
-    const allCategories = this.store.findAllCategories();
-    const allUsers = this.store.findAllUsers();
-    const allFeedbacks = this.store.findAllFeedback();
+  async getDispatcherDashboard(): Promise<DispatcherDashboard> {
+    const [allRequests, allCategories, allUsers, allFeedbacks] =
+      await Promise.all([
+        this.store.findAllServiceRequests(),
+        this.store.findAllCategories(),
+        this.store.findAllUsers(),
+        this.store.findAllFeedback(),
+      ]);
 
     const byStatus: Record<RequestStatus, number> = {
       [RequestStatus.OPEN]: 0,
@@ -284,9 +287,9 @@ export class ReportsService {
    * Unified role-based dashboard endpoint for GET /api/dashboard.
    * Dispatches to the appropriate summary based on the authenticated user's role.
    */
-  getDashboard(
+  async getDashboard(
     user: SafeUser,
-  ): RequesterDashboard | TechnicianDashboard | DispatcherDashboard {
+  ): Promise<RequesterDashboard | TechnicianDashboard | DispatcherDashboard> {
     switch (user.role) {
       case UserRole.REQUESTER:
         return this.getRequesterDashboard(user);

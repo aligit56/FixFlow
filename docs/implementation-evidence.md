@@ -31,12 +31,26 @@ Representative data is seeded at startup: five requests cover `OPEN`, `ASSIGNED`
 | Verification | Result | Evidence |
 |---|---|---|
 | TypeScript/Nest build | Passed | `npm run build` |
-| Jest/Supertest | 167 tests passed across 6 suites | `npm test` |
-| Postman/Newman | 65 requests; 100 assertions; 0 failures | `npm run test:postman` |
+| Jest/Supertest | 168 tests passed across 6 suites | `npm test` |
+| Postman/Newman on isolated PostgreSQL test database | 66 requests; 100 assertions; 0 failures | `npm run test:postman -- --env-var "baseUrl=http://localhost:3001/api"` |
 | Replaceable storage token | Tested using an overridden `FIXFLOW_STORE` fake with `CategoriesService` | `test/app.spec.ts` |
 | Transaction rollback and concurrent capacity checks | Covered by storage and workflow integration tests | `test/app.spec.ts`, `test/dispatch-workflow.spec.ts`, `test/requests-and-categories.spec.ts` |
 | Lifecycle ordering and error behavior | Exact stage traces verified for 200, 401, 400, and 403 | `test/lifecycle-and-security.spec.ts` |
 
 ## Submission Note
 
-All source, documentation, Postman collection, 2-page architecture & lifecycle explanation, and `241896.zip` submission package are finalized and verified.
+The previously prepared `241896.zip` predates this PostgreSQL integration and must be rebuilt only after the configured database has been verified.
+
+## PostgreSQL Integration Work
+
+The runtime storage provider now uses PostgreSQL, with a versioned schema migration and transactional writes. Because the Assignment 2 schema was not available in the workspace, the initial migration maps the existing FixFlow domain models.
+
+| Live PostgreSQL check | Result |
+|---|---|
+| Initial migration | Created all eight tables in the local `fixflow` database |
+| Seeded records | 6 users, 4 categories, 5 requests, 15 status-history entries, 4 assignments, 1 feedback |
+| Persistence | Counts remained unchanged after restarting the API |
+| API smoke test | Health returned `ok`; demo requester login succeeded; authenticated category list returned 4 categories |
+| Jest regression suite | 168 tests passed; the suite intentionally uses the in-memory provider |
+
+The only schema-specific follow-up is comparing this inferred schema with the original Assignment 2 SQL/schema, if it becomes available.

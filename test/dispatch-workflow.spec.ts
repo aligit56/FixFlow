@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { FIXFLOW_STORE, IFixFlowStore } from '../src/storage';
+import { FIXFLOW_STORE, InMemoryStore } from '../src/storage';
 import { RequestPriority, RequestStatus, UserRole } from '../src/shared/enums';
 import { SeedService } from '../src/users/seed.service';
 import { RequestsService } from '../src/requests/requests.service';
@@ -12,7 +12,7 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
 
   let app: INestApplication;
   let server: any;
-  let store: IFixFlowStore;
+  let store: InMemoryStore;
   let seedService: SeedService;
   let requestsService: RequestsService;
 
@@ -40,7 +40,7 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
     await app.init();
 
     server = app.getHttpAdapter().getInstance();
-    store = moduleFixture.get<IFixFlowStore>(FIXFLOW_STORE);
+    store = moduleFixture.get<InMemoryStore>(FIXFLOW_STORE);
     seedService = moduleFixture.get<SeedService>(SeedService);
     requestsService = moduleFixture.get<RequestsService>(RequestsService);
 
@@ -251,7 +251,7 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
       expect(statuses).toContain(409);
 
       // Workload must be exactly 3
-      expect(requestsService.getTechnicianWorkload(3)).toBe(3);
+      expect(await requestsService.getTechnicianWorkload(3)).toBe(3);
     });
 
     it('8. Duplicate assignment rejected (409)', async () => {
@@ -700,27 +700,27 @@ describe('Phase 4 — Dispatch Workflow & Technician Assignment', () => {
       const r1 = await createTestRequest(requester1Token, 3, 'Workload Test 1');
       const r2 = await createTestRequest(requester1Token, 3, 'Workload Test 2');
 
-      expect(requestsService.getTechnicianWorkload(3)).toBe(0);
+      expect(await requestsService.getTechnicianWorkload(3)).toBe(0);
 
       // Assign r1 -> workload 1
       await request(server)
         .post(`/api/requests/${r1}/assign`)
         .set('Authorization', `Bearer ${dispatcherToken}`)
         .send({ technicianId: 3 });
-      expect(requestsService.getTechnicianWorkload(3)).toBe(1);
+      expect(await requestsService.getTechnicianWorkload(3)).toBe(1);
 
       // Start r1 -> workload still 1 (IN_PROGRESS)
       await request(server)
         .post(`/api/requests/${r1}/start`)
         .set('Authorization', `Bearer ${tech1Token}`);
-      expect(requestsService.getTechnicianWorkload(3)).toBe(1);
+      expect(await requestsService.getTechnicianWorkload(3)).toBe(1);
 
       // Resolve r1 -> workload drops to 0 (RESOLVED releases capacity)
       await request(server)
         .post(`/api/requests/${r1}/resolve`)
         .set('Authorization', `Bearer ${tech1Token}`)
         .send({ resolutionNote: 'Completed repair work on equipment' });
-      expect(requestsService.getTechnicianWorkload(3)).toBe(0);
+      expect(await requestsService.getTechnicianWorkload(3)).toBe(0);
     });
 
     it('33. Cancel-versus-assign race condition', async () => {

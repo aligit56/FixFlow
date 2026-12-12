@@ -19,22 +19,22 @@ export class CategoriesService {
   /**
    * Returns all active categories for authenticated users.
    */
-  findAllActive(): Category[] {
-    return this.store.findAllCategories().filter((c) => c.isActive);
+  async findAllActive(): Promise<Category[]> {
+    return (await this.store.findAllCategories()).filter((c) => c.isActive);
   }
 
   /**
    * Returns all categories (active and inactive) for internal lookups.
    */
-  findAll(): Category[] {
+  async findAll(): Promise<Category[]> {
     return this.store.findAllCategories();
   }
 
   /**
    * Retrieves category by ID. Throws 404 if not found.
    */
-  findById(id: number): Category {
-    const category = this.store.findCategoryById(id);
+  async findById(id: number): Promise<Category> {
+    const category = await this.store.findCategoryById(id);
     if (!category) {
       throw new NotFoundException(`Category with ID ${id} not found`);
     }
@@ -49,7 +49,7 @@ export class CategoriesService {
     const normalizedName = dto.name.trim().toLowerCase();
 
     return this.store.runInTransaction(async () => {
-      const allCategories = this.store.findAllCategories();
+      const allCategories = await this.store.findAllCategories();
       const duplicate = allCategories.find(
         (c) => c.name.trim().toLowerCase() === normalizedName,
       );
@@ -60,7 +60,7 @@ export class CategoriesService {
         );
       }
 
-      const category = this.store.createCategory({
+      const category = await this.store.createCategory({
         name: dto.name.trim(),
         description: dto.description.trim(),
         isActive: dto.isActive !== undefined ? dto.isActive : true,
@@ -79,14 +79,14 @@ export class CategoriesService {
     }
 
     return this.store.runInTransaction(async () => {
-      const existing = this.store.findCategoryById(id);
+      const existing = await this.store.findCategoryById(id);
       if (!existing) {
         throw new NotFoundException(`Category with ID ${id} not found`);
       }
 
       if (dto.name !== undefined) {
         const normalizedName = dto.name.trim().toLowerCase();
-        const allCategories = this.store.findAllCategories();
+        const allCategories = await this.store.findAllCategories();
         const duplicate = allCategories.find(
           (c) =>
             c.id !== id && c.name.trim().toLowerCase() === normalizedName,
@@ -105,7 +105,7 @@ export class CategoriesService {
         updateData.description = dto.description.trim();
       if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
 
-      const updated = this.store.updateCategory(id, updateData);
+      const updated = await this.store.updateCategory(id, updateData);
       if (!updated) {
         throw new NotFoundException(`Category with ID ${id} not found`);
       }
@@ -120,12 +120,12 @@ export class CategoriesService {
    */
   async deactivate(id: number): Promise<Category> {
     return this.store.runInTransaction(async () => {
-      const existing = this.store.findCategoryById(id);
+      const existing = await this.store.findCategoryById(id);
       if (!existing) {
         throw new NotFoundException(`Category with ID ${id} not found`);
       }
 
-      const updated = this.store.updateCategory(id, { isActive: false });
+      const updated = await this.store.updateCategory(id, { isActive: false });
       if (!updated) {
         throw new NotFoundException(`Category with ID ${id} not found`);
       }

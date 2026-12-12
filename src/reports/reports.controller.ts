@@ -29,7 +29,9 @@ export class ReportsController {
   @Get('requester')
   @UseGuards(RolesGuard)
   @Roles(UserRole.REQUESTER)
-  getRequesterDashboard(@CurrentUser() user: SafeUser): RequesterDashboard {
+  getRequesterDashboard(
+    @CurrentUser() user: SafeUser,
+  ): Promise<RequesterDashboard> {
     return this.reportsService.getRequesterDashboard(user);
   }
 
@@ -39,7 +41,9 @@ export class ReportsController {
   @Get('technician')
   @UseGuards(RolesGuard)
   @Roles(UserRole.TECHNICIAN)
-  getTechnicianDashboard(@CurrentUser() user: SafeUser): TechnicianDashboard {
+  getTechnicianDashboard(
+    @CurrentUser() user: SafeUser,
+  ): Promise<TechnicianDashboard> {
     return this.reportsService.getTechnicianDashboard(user);
   }
 
@@ -49,7 +53,7 @@ export class ReportsController {
   @Get('dispatcher')
   @UseGuards(RolesGuard)
   @Roles(UserRole.DISPATCHER)
-  getDispatcherDashboard(): DispatcherDashboard {
+  getDispatcherDashboard(): Promise<DispatcherDashboard> {
     return this.reportsService.getDispatcherDashboard();
   }
 }

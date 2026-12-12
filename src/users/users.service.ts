@@ -9,20 +9,20 @@ export class UsersService {
     @Inject(FIXFLOW_STORE) private readonly store: IFixFlowStore,
   ) {}
 
-  findById(id: number): SafeUser | null {
-    const user = this.store.findUserById(id);
+  async findById(id: number): Promise<SafeUser | null> {
+    const user = await this.store.findUserById(id);
     return user ? sanitizeUser(user) : null;
   }
 
-  findByEmail(email: string): User | null {
+  async findByEmail(email: string): Promise<User | null> {
     return this.store.findUserByEmail(email);
   }
 
-  findAll(): SafeUser[] {
-    return this.store.findAllUsers().map(sanitizeUser);
+  async findAll(): Promise<SafeUser[]> {
+    return (await this.store.findAllUsers()).map(sanitizeUser);
   }
 
-  findByRole(role: string): SafeUser[] {
-    return this.store.findUsersByRole(role).map(sanitizeUser);
+  async findByRole(role: string): Promise<SafeUser[]> {
+    return (await this.store.findUsersByRole(role)).map(sanitizeUser);
   }
 }

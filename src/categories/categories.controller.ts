@@ -27,7 +27,7 @@ export class CategoriesController {
    * List active categories. Available to any authenticated user.
    */
   @Get()
-  listActive(): Category[] {
+  listActive(): Promise<Category[]> {
     return this.categoriesService.findAllActive();
   }
 
